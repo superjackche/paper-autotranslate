@@ -145,33 +145,39 @@ def _source_anchor_glyphs(page, characters, cache, *, include_empty=False,
     import re
     import pymupdf as fitz
     from fontTools.cffLib import CFFFontSet
-    font_candidates = {}
-    resources = page.get_fonts(full=True)
-    truetype_refs = {f[0] for f in resources if f[1] == 'ttf' or f[2] == 'Type0' and f[1] in {'cff', 'cid'}}
-    base14_refs = {f[0] for f in resources if f[1] == 'n/a' and f[2] == 'Type1'
-                   and f[3].lower() in fitz.Base14_fontdict} if allow_base14 else set()
-    for font in resources:
-        # MuPDF 的绘制字体名可先截到31字符，再去除六字母子集前缀；
-        # get_fonts 返回完整 BaseFont。下方按完整描述符核对别名，若截短
-        # 导致两个不同字体同名，仍拒绝绑定，不能任意选择一个公式字体。
-        for name in (font[3], font[3][:31]):
-            name = re.sub(r'^[A-Z]{6}\+', '', name)
-            font_candidates.setdefault(name, set()).add(font[0])
-    fonts = {}
-    for name, refs in font_candidates.items():
-        identities = set()
-        for ref in refs:
-            kind, descriptor = page.parent.xref_get_key(ref, 'FontDescriptor')
-            identities.add((page.parent.xref_get_key(ref, 'Subtype')[1],
-                            page.parent.xref_get_key(ref, 'BaseFont')[1],
-                            page.parent.xref_object(int(descriptor.split()[0]))
-                            if kind == 'xref' else descriptor))
-        # 同一嵌入字体可被多个公式 XObject 重复引用。重放使用字形名，
-        # 不使用各引用的字符编码；仅当原字体名、类型和完整描述符一致
-        # （包括 FontFile3 程序引用）才将这些引用视为同一字体。
-        if len(identities) == 1:
-            fonts[name] = min(refs)
-    resolved_spans = {}
+    doc_id = id(page.parent)
+    page_font_key = ('page-font-info', doc_id, page.number, bool(allow_base14))
+    if page_font_key not in cache:
+        font_candidates = {}
+        resources = page.get_fonts(full=True)
+        truetype_refs = {f[0] for f in resources if f[1] == 'ttf' or f[2] == 'Type0' and f[1] in {'cff', 'cid'}}
+        base14_refs = {f[0] for f in resources if f[1] == 'n/a' and f[2] == 'Type1'
+                       and f[3].lower() in fitz.Base14_fontdict} if allow_base14 else set()
+        for font in resources:
+            # MuPDF 的绘制字体名可先截到31字符，再去除六字母子集前缀；
+            # get_fonts 返回完整 BaseFont。下方按完整描述符核对别名，若截短
+            # 导致两个不同字体同名，仍拒绝绑定，不能任意选择一个公式字体。
+            for name in (font[3], font[3][:31]):
+                name = re.sub(r'^[A-Z]{6}\+', '', name)
+                font_candidates.setdefault(name, set()).add(font[0])
+        fonts = {}
+        for name, refs in font_candidates.items():
+            identities = set()
+            for ref in refs:
+                kind, descriptor = page.parent.xref_get_key(ref, 'FontDescriptor')
+                identities.add((page.parent.xref_get_key(ref, 'Subtype')[1],
+                                page.parent.xref_get_key(ref, 'BaseFont')[1],
+                                page.parent.xref_object(int(descriptor.split()[0]))
+                                if kind == 'xref' else descriptor))
+            # 同一嵌入字体可被多个公式 XObject 重复引用。重放使用字形名，
+            # 不使用各引用的字符编码；仅当原字体名、类型和完整描述符一致
+            # （包括 FontFile3 程序引用）才将这些引用视为同一字体。
+            if len(identities) == 1:
+                fonts[name] = min(refs)
+        cache[page_font_key] = (resources, truetype_refs, base14_refs, font_candidates, fonts)
+    resources, truetype_refs, base14_refs, font_candidates, fonts = cache[page_font_key]
+    upright_key = tuple(to_upright) if to_upright is not None else None
+    resolved_spans = cache.setdefault(('page-resolved-spans', doc_id, page.number, upright_key), {})
 
     def font_for_span(span, item):
         """同名不同子集按整条绘制记录的 Unicode/GID 对绑定，不猜字体。
@@ -250,37 +256,42 @@ def _source_anchor_glyphs(page, characters, cache, *, include_empty=False,
                 return False
         return found
 
-    traces = {}
+    trace_cache_key = ('page-traces', doc_id, page.number, upright_key)
+    if trace_cache_key not in cache:
+        cached_traces = {}
+        cached_traces_by_xy = {}
+        raw_continuations = []
+        for span in page.get_texttrace():
+            if to_upright is not None:
+                # 只接受有表格归属证据的原生正交方向，规则仍在原字体局部坐标核对。
+                direction = fitz.Point(span['dir']) * to_upright - fitz.Point(0, 0) * to_upright
+                if tuple(direction) != (1, 0):
+                    continue
+                span = {**span, 'chars': [(code, gid, tuple(fitz.Point(origin) * to_upright),
+                                          tuple(fitz.Rect(box) * to_upright))
+                                         for code, gid, origin, box in span['chars']]}
+            elif tuple(span['dir']) != (1, 0):
+                continue
+            leader = None
+            for item in span['chars']:
+                if item[1] < 0:
+                    if leader is not None:
+                        raw_continuations.append((span, leader, item))
+                    continue
+                leader = item
+                rx, ry = round(item[2][0], 3), round(item[2][1], 3)
+                cached_traces.setdefault((item[0], rx, ry), []).append((span, item))
+                cached_traces_by_xy.setdefault((rx, ry), []).append((span, item))
+        cache[trace_cache_key] = (cached_traces, cached_traces_by_xy, raw_continuations)
+    traces, traces_by_xy, raw_continuations = cache[trace_cache_key]
     continuations = {}
-    for span in page.get_texttrace():
-        if to_upright is not None:
-            # 只接受有表格归属证据的原生正交方向，规则仍在原字体局部坐标核对。
-            direction = fitz.Point(span['dir']) * to_upright - fitz.Point(0, 0) * to_upright
-            if tuple(direction) != (1, 0):
-                continue
-            span = {**span, 'chars': [(code, gid, tuple(fitz.Point(origin) * to_upright),
-                                      tuple(fitz.Rect(box) * to_upright))
-                                     for code, gid, origin, box in span['chars']]}
-        elif tuple(span['dir']) != (1, 0):
-            continue
-        leader = None
-        for item in span['chars']:
-            if item[1] < 0:
-                # MuPDF 将一个原字形的后续 Unicode 映射标为 gid=-1。
-                # rawdict 把这些零宽字符放在主字形右边界，texttrace 却
-                # 沿用主字形原点；它们不能作为第二个绘制字形参与匹配。
-                if leader is not None:
-                    # PDF 声明字宽与字体内部宽度可能取整不同；零宽续字符
-                    # 在 rawdict 主字形右边界，而不是 trace 计算的右边界。
-                    raw_leaders = [c for c in characters if c['text'] == chr(leader[0])
-                                   and tuple(c['origin']) == tuple(leader[2]) and 'rect' in c]
-                    edge = raw_leaders[0]['rect'][2] if len(raw_leaders) == 1 else leader[3][2]
-                    key = (item[0], round(edge, 3), round(item[2][1], 3))
-                    continuations.setdefault(key, []).append((span, leader))
-                continue
-            leader = item
-            key = (item[0], round(item[2][0], 3), round(item[2][1], 3))
-            traces.setdefault(key, []).append((span, item))
+    if raw_continuations:
+        for span, leader, item in raw_continuations:
+            raw_leaders = [c for c in characters if c['text'] == chr(leader[0])
+                           and tuple(c['origin']) == tuple(leader[2]) and 'rect' in c]
+            edge = raw_leaders[0]['rect'][2] if len(raw_leaders) == 1 else leader[3][2]
+            ckey = (item[0], round(edge, 3), round(item[2][1], 3))
+            continuations.setdefault(ckey, []).append((span, leader))
     glyphs = []
     for char in characters:
         if not char['text'].strip():
@@ -309,8 +320,8 @@ def _source_anchor_glyphs(page, characters, cache, *, include_empty=False,
         if not matches and allow_blank_soft_hyphen and key[0] == 0xAD and 'rect' in char:
             # 提取层可将空格读为软连字符；即使有其他字形共用原点，
             # 也只接受与字宽一致、且无可见轮廓的空格绘制记录。
-            at_width = [value for trace_key, values in traces.items() if trace_key[1:] == key[1:]
-                        for value in values if abs(value[1][3][0]-char['rect'][0]) < .001
+            at_width = [value for value in traces_by_xy.get(key[1:], ())
+                        if abs(value[1][3][0]-char['rect'][0]) < .001
                         and abs(value[1][3][2]-char['rect'][2]) < .001]
             if at_width and all(item[0] == 0x20 and has_empty_outline(span, item)
                                 for span, item in at_width):
@@ -320,8 +331,8 @@ def _source_anchor_glyphs(page, characters, cache, *, include_empty=False,
             # texttrace 的 Unicode 可能不一致。以唯一原点及实际字宽
             # 确认同一绘制字形；保留 rawdict 文本，绝不按字母猜公式轮廓。
             # 控制码兼容原来的唯一位置检查；可打印字符必须同时有字框证据。
-            matches = [value for trace_key, values in traces.items() if trace_key[1:] == key[1:]
-                       for value in values if not char['text'].isprintable() or
+            matches = [value for value in traces_by_xy.get(key[1:], ())
+                       if not char['text'].isprintable() or
                        ('rect' in char and abs(value[1][3][0]-char['rect'][0]) < .001
                         and abs(value[1][3][2]-char['rect'][2]) < .001)]
         if len(matches) != 1:
@@ -330,11 +341,16 @@ def _source_anchor_glyphs(page, characters, cache, *, include_empty=False,
         xref = font_for_span(span, item)
         if xref is None or item[1] < 0:
             return None
-        subtype = page.parent.xref_get_key(xref, 'Subtype')[1]
+        meta_key = ('font-meta', doc_id, xref)
+        if meta_key not in cache:
+            st = page.parent.xref_get_key(xref, 'Subtype')[1]
+            ext = page.parent.extract_font(xref)[1] if st in {'/TrueType', '/Type0'} else None
+            cache[meta_key] = (st, ext)
+        subtype, font_ext = cache[meta_key]
         if subtype not in {'/Type1', '/TrueType', '/Type0'}:
             return None
         if xref in base14_refs or (subtype in {'/TrueType', '/Type0'}
-                                  and page.parent.extract_font(xref)[1] != 'ttf'):
+                                  and font_ext != 'ttf'):
             # 标准 PDF 字体的括号、上下标可与嵌入字体的变量混排。
             # 与未嵌入 TrueType 和 CID-CFF 一样，逐字核对原 GID 和编码，
             # 复用源字体资源及原点，并在落盘后逐字核验。
@@ -377,19 +393,26 @@ def _source_anchor_glyphs(page, characters, cache, *, include_empty=False,
             if descriptor is None:
                 return None
             name = table.getGlyphName(item[1])
-            outlines = table.getGlyphSet()
-            pen = BoundsPen(outlines)
-            outlines[name].draw(pen)
-            if pen.bounds is None and not include_empty:
+            bkey = ('glyph-bounds', doc_id, xref, name)
+            if bkey not in cache:
+                gset_key = ('tt-glyphset', doc_id, xref)
+                if gset_key not in cache:
+                    cache[gset_key] = table.getGlyphSet()
+                outlines = cache[gset_key]
+                pen = BoundsPen(outlines)
+                outlines[name].draw(pen)
+                cache[bkey] = pen.bounds
+            bounds = cache[bkey]
+            if bounds is None and not include_empty:
                 continue
-            left, bottom, right, upper = pen.bounds or (0, 0, 0, 0)
+            left, bottom, right, upper = bounds or (0, 0, 0, 0)
             x, y = item[2]
             scale = span['size'] / table['head'].unitsPerEm
             glyphs.append({'rect': fitz.Rect(x+left*scale, y-upper*scale,
                                             x+right*scale, y-bottom*scale),
                            'xref': xref, 'name': name, 'origin': (x, y), 'size': span['size'],
                            'text': char.get('semantic_text', char['text']), 'color': span['color'],
-                           'glyph_id': item[1], 'truetype': True, 'empty': pen.bounds is None,
+                           'glyph_id': item[1], 'truetype': True, 'empty': bounds is None,
                            'descriptor': descriptor,
                            'advance': table['hmtx'][name][0] * 1000 / table['head'].unitsPerEm})
             continue
@@ -423,18 +446,22 @@ def _source_anchor_glyphs(page, characters, cache, *, include_empty=False,
         name = names[item[1]]
         if not name or name == '.notdef' or name not in outlines:
             return None
-        glyph = outlines[name]
-        pen = BoundsPen(outlines)
-        glyph.draw(pen)
-        if pen.bounds is None and not include_empty:
+        bkey = ('glyph-bounds', doc_id, xref, name)
+        if bkey not in cache:
+            glyph = outlines[name]
+            pen = BoundsPen(outlines)
+            glyph.draw(pen)
+            cache[bkey] = pen.bounds
+        bounds = cache[bkey]
+        if bounds is None and not include_empty:
             continue
-        left, bottom, right, upper = pen.bounds or (0, 0, 0, 0)
+        left, bottom, right, upper = bounds or (0, 0, 0, 0)
         x, y = item[2]
         scale = span['size'] * em_scale
         glyphs.append({'rect': fitz.Rect(x + left * scale, y - upper * scale,
                                         x + right * scale, y - bottom * scale),
                        'xref': xref, 'name': name, 'origin': (x, y), 'size': span['size'],
-                       'text': char.get('semantic_text', char['text']), 'color': span['color'], 'glyph_id': item[1], 'empty': pen.bounds is None})
+                       'text': char.get('semantic_text', char['text']), 'color': span['color'], 'glyph_id': item[1], 'empty': bounds is None})
     return glyphs or None
 
 

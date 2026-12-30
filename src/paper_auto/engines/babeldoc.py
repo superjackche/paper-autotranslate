@@ -336,6 +336,9 @@ def _restore_start_page_reference_clip(source: Path, mono: Path, region: Referen
             clips.append(fitz.Rect(0.0, split_y, pw, ph))
         else:
             clips.append(fitz.Rect(0.0, max(0.0, min(first_rect.y0 - 1.0, ph * 0.085 if is_two_col else first_rect.y0 - 1.0)), pw, ph))
+        if region.end_boundary and region.end_boundary[0] == start_page_idx + 1:
+            end_y = region.end_boundary[1] - 1.0
+            clips = [fitz.Rect(c.x0, c.y0, c.x1, min(c.y1, end_y)) for c in clips if c.y0 < end_y]
         for clip in clips:
             if clip.is_empty or clip.width < 5 or clip.height < 5:
                 continue
@@ -345,7 +348,23 @@ def _restore_start_page_reference_clip(source: Path, mono: Path, region: Referen
             if clip.is_empty or clip.width < 5 or clip.height < 5:
                 continue
             opage.show_pdf_page(clip, sdoc, start_page_idx, clip=clip)
-        for pno in range(start_page_idx + 1, min(len(sdoc), len(odoc))):
+        if region.end_boundary and region.end_boundary[0] > region.entries[0].page:
+            end_page_idx = region.end_boundary[0] - 1
+            if end_page_idx < len(sdoc) and end_page_idx < len(odoc):
+                espage = sdoc[end_page_idx]
+                eopage = odoc[end_page_idx]
+                end_y = float(region.end_boundary[1]) - 1.0
+                if end_y > 5.0:
+                    eclip = fitz.Rect(0.0, 0.0, float(espage.rect.width), end_y)
+                    eopage.add_redact_annot(eclip, fill=(1, 1, 1))
+                    eopage.apply_redactions(images=0, graphics=0)
+                    eopage.show_pdf_page(eclip, sdoc, end_page_idx, clip=eclip)
+        pure_ref_end = (
+            region.end_boundary[0] - 1
+            if region.end_boundary is not None
+            else min(len(sdoc), len(odoc))
+        )
+        for pno in range(start_page_idx + 1, min(pure_ref_end, len(sdoc), len(odoc))):
             s_lines = sorted(
                 (line["bbox"][1], line["bbox"][0], _normalize("".join(span["text"] for span in line["spans"])))
                 for block in sdoc[pno].get_text("dict")["blocks"]
@@ -896,9 +915,91 @@ class ReferenceEntry:
     text: str
 
 
+_POST_REF_EXPLICIT_RE = re.compile(
+    r"^(?:Appendi(?:x|ces)(?:\s+[A-Z0-9]+(?:\.\d+)*)?(?:\s*[:.\-–—]\s*[^,]{1,80})?|"
+    r"Supplementary\s+(?:Materials?|Information|Appendix)|Supporting\s+Information|"
+    r"Author\s+Contributions?|Competing\s+Interests?|Data\s+Availability|Code\s+Availability|"
+    r"Ethics\s+Statement|Broader\s+Impact|Reproducibility\s+Statement|"
+    r"NeurIPS\s+Paper\s+Checklist|Checklist)$",
+    re.IGNORECASE,
+)
+_POST_REF_LETTERED_RE = re.compile(
+    r"^[A-Z](?:\.\d+)?\.?\s+[A-Za-z][A-Za-z0-9\s\-–—:/()]{1,80}$"
+)
+_BOLD_FONT_RE = re.compile(r"(?:Bold|BX|Demi|Heavy|[.]B)$", re.IGNORECASE)
+
+
+def _line_is_bold(spans: list[dict]) -> bool:
+    non_empty = [s for s in spans if str(s.get("text", "")).strip()]
+    return bool(non_empty) and all(
+        (int(s.get("flags", 0)) & 16) or bool(_BOLD_FONT_RE.search(str(s.get("font", ""))))
+        for s in non_empty
+    )
+
+
+def _line_max_size(spans: list[dict]) -> float:
+    sizes = [float(s.get("size", 0.0)) for s in spans if str(s.get("text", "")).strip()]
+    return max(sizes) if sizes else 0.0
+
+
+def _is_post_reference_boundary(
+    text: str,
+    spans: list[dict],
+    ref_median_size: float,
+    toc_titles: set[str],
+) -> bool:
+    cleaned = text.strip()
+    if not cleaned:
+        return False
+    if _POST_REF_EXPLICIT_RE.fullmatch(cleaned):
+        return True
+    norm_cleaned = cleaned.casefold()
+    if norm_cleaned in toc_titles and not re.search(r"\b(?:18|19|20)\d{2}\b", cleaned):
+        return True
+    if (
+        _POST_REF_LETTERED_RE.fullmatch(cleaned)
+        and "," not in cleaned
+        and not cleaned.endswith(".")
+        and not re.search(r"\b(?:18|19|20)\d{2}\b", cleaned)
+        and (
+            _line_is_bold(spans)
+            or (ref_median_size > 0 and _line_max_size(spans) >= ref_median_size * 1.15)
+        )
+    ):
+        return True
+    return False
+
+
+def _babeldoc_pages_spec(total_pages: int, region: "ReferenceRegion") -> str | None:
+    """Build BabelDOC non-contiguous page range: skip pure-reference pages, keep all appendices."""
+    if not region.entries or total_pages <= 0:
+        return None
+    ref_start = region.entries[0].page
+    ref_end = region.entries[-1].page
+    end_boundary_page = region.end_boundary[0] if region.end_boundary else None
+    skip_pages = {
+        p for p in range(ref_start + 1, ref_end + 1)
+        if p != end_boundary_page
+    }
+    translate_pages = [p for p in range(1, total_pages + 1) if p not in skip_pages]
+    if not translate_pages or len(translate_pages) == total_pages:
+        return None
+    ranges: list[str] = []
+    run_start = run_prev = translate_pages[0]
+    for p in translate_pages[1:]:
+        if p == run_prev + 1:
+            run_prev = p
+        else:
+            ranges.append(f"{run_start}-{run_prev}" if run_start != run_prev else f"{run_start}")
+            run_start = run_prev = p
+    ranges.append(f"{run_start}-{run_prev}" if run_start != run_prev else f"{run_start}")
+    return ",".join(ranges)
+
+
 @dataclass
 class ReferenceRegion:
     entries: tuple[ReferenceEntry, ...]
+    end_boundary: tuple[int, float] | None = None
 
     @property
     def texts(self) -> tuple[str, ...]:
@@ -911,7 +1012,7 @@ class ReferenceRegion:
 
 
 def reference_region(source: Path) -> ReferenceRegion:
-    """Require one native heading; every following native line is a preservation entry."""
+    """Require one native heading; collect reference lines until post-reference appendix/section boundary."""
     with fitz.open(source) as pdf:
         headings = []
         for page_number, page in enumerate(pdf):
@@ -923,15 +1024,27 @@ def reference_region(source: Path) -> ReferenceRegion:
         if len(headings) != 1:
             raise BabelDocEngineError("unsupported_reference_layout", "reference heading must be unique and native")
         start_page, start_rect, heading_text = headings[0]
+        toc_by_page: dict[int, set[str]] = {}
+        try:
+            for _level, title, page_num in pdf.get_toc(simple=True):
+                if isinstance(page_num, int) and page_num >= start_page + 1:
+                    norm_t = _normalize(str(title)).casefold()
+                    if norm_t and not _REFERENCE_HEADING.fullmatch(norm_t):
+                        toc_by_page.setdefault(page_num - 1, set()).add(norm_t)
+        except Exception:
+            pass
         is_two_col, right_col_start, split_x = _detect_start_page_columns(pdf[start_page], start_rect)
         entries = [ReferenceEntry(start_page + 1, tuple(start_rect), heading_text)]
+        end_boundary: tuple[int, float] | None = None
+        ref_sizes: list[float] = []
         for page_number in range(start_page, len(pdf)):
             page = pdf[page_number]
             lines = []
             for block in page.get_text("dict")["blocks"]:
                 for line in block.get("lines", []):
                     rect = fitz.Rect(line["bbox"])
-                    text = _normalize("".join(span["text"] for span in line["spans"]))
+                    spans = line.get("spans", [])
+                    text = _normalize("".join(span["text"] for span in spans))
                     if not text:
                         continue
                     if page_number == start_page and rect == start_rect and text == heading_text:
@@ -940,12 +1053,26 @@ def reference_region(source: Path) -> ReferenceRegion:
                         rect, start_rect, is_two_col, right_col_start, split_x, float(page.rect.height)
                     ):
                         continue
-                    lines.append((rect.y0, rect.x0, rect, text))
-            for _, _, rect, text in sorted(lines, key=lambda line: line[:2]):
+                    lines.append((rect.y0, rect.x0, rect, text, spans))
+            toc_titles = toc_by_page.get(page_number, set())
+            for _, _, rect, text, spans in sorted(lines, key=lambda line: line[:2]):
+                ref_median = sorted(ref_sizes)[len(ref_sizes) // 2] if ref_sizes else 0.0
+                if len(entries) >= 2 and _is_post_reference_boundary(text, spans, ref_median, toc_titles):
+                    end_boundary = (page_number + 1, float(rect.y0))
+                    entries = [
+                        e for e in entries
+                        if not (e.page == page_number + 1 and e.bbox[1] >= float(rect.y0) - 1.0)
+                    ]
+                    break
+                sz = _line_max_size(spans)
+                if sz > 0:
+                    ref_sizes.append(sz)
                 entries.append(ReferenceEntry(page_number + 1, tuple(rect), text))
+            if end_boundary is not None:
+                break
         if len(entries) < 2:
             raise BabelDocEngineError("unsupported_reference_layout", "reference heading has no entries")
-        return ReferenceRegion(tuple(entries))
+        return ReferenceRegion(tuple(entries), end_boundary=end_boundary)
 
 
 def reference_paragraphs(source: Path) -> set[str]:
@@ -978,9 +1105,12 @@ def verify_reference_pdf(source: Path, translated: Path, region: ReferenceRegion
         if len(src) != len(out):
             raise BabelDocEngineError("reference_preservation_failed", "reference output page count changed")
         first_page_idx = region.entries[0].page - 1
+        last_page_idx = region.entries[-1].page - 1
         first_rect = fitz.Rect(region.entries[0].bbox)
         is_two_col, right_col_start, split_x = _detect_start_page_columns(src[first_page_idx], first_rect)
-        for page_number in range(first_page_idx, len(src)):
+        end_b_page = (region.end_boundary[0] - 1) if region.end_boundary else None
+        end_b_y = region.end_boundary[1] if region.end_boundary else None
+        for page_number in range(first_page_idx, last_page_idx + 1):
             expected_entries = sorted(
                 (entry for entry in region.entries if entry.page == page_number + 1),
                 key=lambda entry: (entry.bbox[1], entry.bbox[0]),
@@ -996,6 +1126,8 @@ def verify_reference_pdf(source: Path, translated: Path, region: ReferenceRegion
                         if page_number == first_page_idx and not _line_in_ref_verify_start_page(
                             rect, first_rect, is_two_col, right_col_start, split_x, float(page_obj.rect.height)
                         ):
+                            continue
+                        if end_b_page is not None and page_number == end_b_page and rect.y0 >= end_b_y - 1.0:
                             continue
                         found.append((rect, text))
                 return found
@@ -1925,8 +2057,13 @@ class BabelDOCAdapter:
             reference_warnings.append("reference_detection_skipped")
         references = region.texts
         ref_start_page = region.entries[0].page if region.entries else None
-        start_page_refs = tuple(e.text for e in region.entries if e.page == ref_start_page) if ref_start_page else ()
-        pages_spec = f"1-{ref_start_page}" if ref_start_page else None
+        boundary_pages = ({ref_start_page} if ref_start_page else set()) | (
+            {region.end_boundary[0]} if region.end_boundary else set()
+        )
+        start_page_refs = tuple(e.text for e in region.entries if e.page in boundary_pages) if boundary_pages else ()
+        with fitz.open(source) as _src_pdf:
+            _total_pages = len(_src_pdf)
+        pages_spec = _babeldoc_pages_spec(_total_pages, region) if region.entries else None
         events_dir = work_dir / "model-events"
         events_dir.mkdir(parents=True, exist_ok=True)
         existing_events = list(events_dir.glob("*.json"))

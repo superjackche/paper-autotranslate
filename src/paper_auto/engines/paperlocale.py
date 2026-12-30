@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import inspect
 import json
-import os
 import shutil
 import uuid
 from pathlib import Path
@@ -309,7 +308,11 @@ class PaperLocaleAdapter:
                     with self._lock:
                         write_json(work_dir / "model-events" / f"{uuid.uuid4().hex}.json",
                                    {"events": events})
-                    if os.environ.get("PAPER_AUTO_SEMANTIC_REVIEW", "").strip().lower() in {"1", "true", "yes"}:
+                    from ..providers.review_policy import (
+                        run_semantic_review_batches,
+                        semantic_review_mode,
+                    )
+                    if semantic_review_mode() != "off":
                         try:
                             from ..job_runner import JobRuntime
                             reviewer = JobRuntime._default_reviewer(None)
@@ -324,13 +327,12 @@ class PaperLocaleAdapter:
                                         "id": str(result.id),
                                         "source": str(getattr(segment, "text", "") or getattr(segment, "source", "") or ""),
                                         "target": tgt,
+                                        "degraded": "model_degraded" in list((getattr(result, "provenance", None) or {}).get("quality_flags") or []),
                                     }
                                     for segment, result, tgt in zip(segments, results, normalized_targets)
                                     if tgt and len(str(getattr(segment, "text", "") or getattr(segment, "source", "") or "")) >= 20
                                 ]
-                                patched_map: dict[str, str] = {}
-                                for start in range(0, len(batch_items), 15):
-                                    patched_map.update(reviewer.review_semantic_batch(batch_items[start:start + 15]))
+                                patched_map = run_semantic_review_batches(reviewer, batch_items)
                                 if patched_map:
                                     normalized_targets = [
                                         patched_map.get(str(result.id), tgt)

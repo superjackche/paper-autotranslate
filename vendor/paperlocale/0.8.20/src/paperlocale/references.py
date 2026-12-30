@@ -41,8 +41,13 @@ NUMBERED_SECTION_HEADING_RE = re.compile(
 POST_REFERENCE_HEADING_RE = re.compile(
     r"^(?:Acknowledg(?:e)?ments|Author contributions|Competing interests|"
     r"Additional information|Data availability|Code availability|Methods|"
-    r"Materials and methods|Experimental methods|Results|Discussion|Conclusions?)$",
+    r"Materials and methods|Experimental methods|Results|Discussion|Conclusions?|"
+    r"Appendi(?:x|ces)(?:\s+[A-Z0-9]+(?:\.\d+)*)?(?:\s*[:.\-–—]\s*[^,]{1,80})?|"
+    r"Supplementary\s+(?:Materials?|Information|Appendix)|Supporting\s+Information)$",
     re.IGNORECASE,
+)
+LETTERED_APPENDIX_HEADING_RE = re.compile(
+    r"^[A-Z](?:\.\d+)?\.?\s+[A-Za-z][A-Za-z0-9\s\-–—:/()]{1,80}$"
 )
 MINIMUM_EXACT_MATCH_CHARACTERS = 80
 MINIMUM_IN_ORDER_EXACT_COVERAGE = 0.99
@@ -251,6 +256,19 @@ def _reference_geometry(
                             and all(span['flags'] & 16 or re.fullmatch(r'AdvOT[0-9a-fA-F]+[.]B', span['font'])
                                     for span in line['spans'] if span['text'].strip())):
                         wiley_headings.add((page_index, float(bbox[0]), float(bbox[1])))
+                    if (
+                        line.get('dir') == (1, 0)
+                        and LETTERED_APPENDIX_HEADING_RE.fullmatch(line_text)
+                        and "," not in line_text
+                        and not line_text.endswith(".")
+                        and not re.search(r"\b(?:18|19|20)\d{2}\b", line_text)
+                        and all(
+                            (span['flags'] & 16) or re.search(r"(?:Bold|BX|Demi|Heavy|[.]B)$", span['font'], re.I)
+                            for span in line.get('spans', ())
+                            if span.get('text', "").strip()
+                        )
+                    ):
+                        inline_boundaries.add((page_index, float(bbox[0]), float(bbox[1])))
                     item = (*map(float, bbox), line_text)
                     text_lines.append(item)
                     if acknowledgment_sidebars and line['dir'] == (1, 0):

@@ -358,19 +358,22 @@ def _run_preserved(root, *, provider, domain, plan_path, font_file, min_font_siz
         caption_space = prepare_caption_space(source, detections, scratch)
         if caption_space is not None:
             stack.enter_context(caption_space.display_coordinates())
+    fresh_plan = None
     if not plan_path.exists():
         emit_progress("识别期刊与正文结构", .07)
-        save_json(plan_path, extract_layout(source, detections, paragraph=paragraph, ocr_dir=root / "local_ocr",
-                                          protected_only_pages=protected_only_pages,
-                                          caption_space=caption_space,
-                                          page_progress=page_progress("提取正文与保护区", .07, .085)))
+        fresh_plan = extract_layout(source, detections, paragraph=paragraph, ocr_dir=root / "local_ocr",
+                                    protected_only_pages=protected_only_pages,
+                                    caption_space=caption_space,
+                                    page_progress=page_progress("提取正文与保护区", .07, .085))
+        save_json(plan_path, fresh_plan)
     choices = read_choices(root, manifest['source_sha256'])
     emit_progress("核对原文版面计划", .085)
     plan, units = load_plan(source, plan_path, detections, paragraph=paragraph,
                            caption_space=caption_space,
                            protected_only_pages=protected_only_pages,
                            skip_block_ids=set(choices.get('skip_blocks', [])),
-                           page_progress=page_progress("核对原文版面计划", .085, .10))
+                           page_progress=page_progress("核对原文版面计划", .085, .10),
+                           precomputed_actual=fresh_plan)
     if caption_space is not None:
         source = caption_space.path
 

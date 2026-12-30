@@ -733,17 +733,63 @@ class JobRuntime:
         try:
             if hasattr(reviewer, "__enter__"):
                 reviewer.__enter__()
+            from concurrent.futures import ThreadPoolExecutor
+
+            max_review_workers = max(1, int(os.environ.get("PAPER_AUTO_REVIEW_WORKERS", "6")))
+            prefetched_rej: dict[str, tuple[object | None, Exception | None]] = {}
+            if len(pending) > 1 and max_review_workers > 1:
+                admittable = []
+                sim_reviewed = set(budget.reviewed)
+                sim_chars = budget.characters
+                for key, row in pending:
+                    req = ReviewRequest(
+                        row["id"], row["source"], row["target"], list(row.get("errors") or []),
+                        dict(row.get("anchors") or {}),
+                    )
+                    if req.segment_id in sim_reviewed:
+                        break
+                    if (len(sim_reviewed) >= budget.maximum_segments
+                            or sim_chars + len(req.source) > budget.maximum_characters):
+                        break
+                    sim_reviewed.add(req.segment_id)
+                    sim_chars += len(req.source)
+                    admittable.append((key, row, req))
+                if len(admittable) > 1:
+                    def _run_rej(item):
+                        _k, r, rq = item
+                        rb = ReviewBudget(maximum_segments=1,
+                                          maximum_characters=max(budget.maximum_characters, len(rq.source)),
+                                          reviewed=set())
+                        try:
+                            return reviewer.review_or_block(
+                                rq, rb, lambda target, row=r: validator(row, target)
+                            ), None
+                        except Exception as exc:
+                            return None, exc
+
+                    with ThreadPoolExecutor(max_workers=min(max_review_workers, len(admittable))) as pool:
+                        futs = {k: pool.submit(_run_rej, (k, r, rq)) for k, r, rq in admittable}
+                        for k, fut in futs.items():
+                            prefetched_rej[k] = fut.result()
+
             for key, row in pending:
                 request = ReviewRequest(
                     row["id"], row["source"], row["target"], list(row.get("errors") or []),
                     dict(row.get("anchors") or {}),
                 )
                 try:
-                    response = reviewer.review_or_block(
-                        request,
-                        budget,
-                        lambda target, row=row: validator(row, target),
-                    )
+                    if key in prefetched_rej:
+                        budget.admit(request)
+                        pref_res, pref_err = prefetched_rej[key]
+                        if pref_err is not None:
+                            raise pref_err
+                        response = pref_res
+                    else:
+                        response = reviewer.review_or_block(
+                            request,
+                            budget,
+                            lambda target, row=row: validator(row, target),
+                        )
                 except Exception as error:
                     write_json(
                         self.root / "translation-review-failures" / f"{key}.json",
@@ -1007,6 +1053,9 @@ class JobRuntime:
             "detail": str(error)[:500],
             "code_fingerprint": _render_code_fingerprint(),
         }
+        # Harvest passed pure-text PaperLocale translations into job TM before archiving
+        # model-events so BabelDOC does not pay 2x API calls and latency on fallback.
+        seeded_tm = self._harvest_fallback_tm(context)
         # Archive any partial PaperLocale model-events so Engine B starts cleanly.
         events_dir = self.root / "model-events"
         if events_dir.is_dir():
@@ -1016,11 +1065,111 @@ class JobRuntime:
                 shutil.move(str(item), str(archive_dir / item.name))
         self.heartbeat.update("intake", message=f"engine_fallback:{code}")
         provider = self._provider(context)
+        if seeded_tm > 0:
+            from .providers.memory import TranslationMemoryProvider
+            if not isinstance(provider, TranslationMemoryProvider):
+                provider = self._memory_provider(provider, context, mode=context.model_policy)
         try:
             return self.engines["babeldoc"].run(source, self.root, context, provider,
                                                 self.checkpoints)
         finally:
             self._close(provider)
+
+    def _ensure_paper_glossary(self, prepared_pdf: Path) -> None:
+        glossary_cache = self.root / "paper-glossary.json"
+        if glossary_cache.is_file():
+            return
+        if os.environ.get("PAPER_AUTO_PRE_GLOSSARY", "1").strip().lower() in {"0", "false", "no", "off"}:
+            return
+        try:
+            factory = self.reviewer_factory or self._default_reviewer
+            reviewer = factory(self)
+        except Exception:
+            return
+        if reviewer is None or not hasattr(reviewer, "extract_glossary"):
+            return
+        from .providers.review_policy import extract_paper_glossary
+        try:
+            if hasattr(reviewer, "__enter__"):
+                reviewer.__enter__()
+            terms = extract_paper_glossary(prepared_pdf, reviewer)
+        except Exception:
+            terms = {}
+        finally:
+            if hasattr(reviewer, "__exit__"):
+                try:
+                    reviewer.__exit__(None, None, None)
+                except Exception:
+                    pass
+        write_json(glossary_cache, {"schema_version": "1.0", "terms": terms})
+
+    def _harvest_fallback_tm(self, context: EngineContext) -> int:
+        events_dir = self.root / "model-events"
+        if not events_dir.is_dir():
+            return 0
+        from .ir import segment_id as ir_segment_id
+        from .providers.memory import MemoryContext, TranslationMemory
+
+        marker_re = re.compile(r"\{v\d+\}")
+        entries_by_id: dict[str, dict] = {}
+        for item in sorted(events_dir.glob("*.json")):
+            if item.is_symlink() or not item.is_file():
+                continue
+            try:
+                event = json.loads(item.read_text(encoding="utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                continue
+            if not isinstance(event, dict):
+                continue
+            if event.get("status") not in (None, "succeeded", "passed"):
+                continue
+            source_text = event.get("source")
+            target_text = event.get("target")
+            actual_model = event.get("actual_model")
+            if (
+                not isinstance(source_text, str)
+                or not isinstance(target_text, str)
+                or not source_text.strip()
+                or not target_text.strip()
+                or not actual_model
+                or marker_re.search(source_text)
+                or marker_re.search(target_text)
+            ):
+                continue
+            flags = list(event.get("quality_flags") or [])
+            if any(f in flags for f in ("model_degraded", "model_unverified", "manual_review")):
+                continue
+            sid = ir_segment_id(source_text)
+            entries_by_id[sid] = {
+                "segment_id": sid,
+                "target": target_text,
+                "translation_sha256": hashlib.sha256(target_text.encode("utf-8")).hexdigest(),
+                "provider": str(event.get("provider") or "index"),
+                "actual_model": str(actual_model),
+                "route_reason": str(event.get("route_reason") or "preferred"),
+                "validation_status": "passed",
+                "quality_flags": [],
+                "v5_provenance": {
+                    "source": "paperlocale_fallback_tm",
+                    "actual_model": str(actual_model),
+                },
+            }
+        if not entries_by_id:
+            return 0
+        try:
+            memory = (self.memory_factory(self, context) if self.memory_factory else
+                      TranslationMemory(self.root / "tm"))
+            glossary_path = self.root / "glossary.json"
+            domain = ""
+            if glossary_path.is_file():
+                domain = json.loads(glossary_path.read_text(encoding="utf-8")).get("content_sha256") or ""
+            mem_ctx = MemoryContext(
+                context.source_sha256, context.language_in, context.language_out, domain
+            )
+            memory.upsert(mem_ctx, entries_by_id.values())
+            return len(entries_by_id)
+        except Exception:
+            return 0
 
     def _model_events(self) -> list[dict]:
         rows = []
@@ -1164,6 +1313,7 @@ class JobRuntime:
             raise JobRunnerError("source_page_count_mismatch")
         self.heartbeat.update("intake", 10, "Validated immutable source")
         prepared, ocr = self._run_ocr(source_sha, source_pages=intake["payload"]["source_pages"])
+        self._ensure_paper_glossary(prepared)
         engine_name = original["engine"] if original["engine"] != "auto" else "paperlocale"
         version = (original.get("engine_versions") or {}).get(
             engine_name, "0.8.20" if engine_name == "paperlocale" else "0.8.1")

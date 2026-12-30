@@ -2053,6 +2053,11 @@ def _preserve_vector_fractions(source, blocks, *, include_label=False, glyph_str
     glyph_cache = {}
     with open_source_pdf(source) as document:
         for number, page in enumerate(document, 1):
+            drawings = [d for d in page.get_drawings()
+                        if d['type'] == 's' and len(d['items']) == 1 and d['items'][0][0] == 'l'
+                        and d['rect'].height <= .01 and 5 < d['rect'].width < 100 and d['width'] <= 1]
+            if not drawings:
+                continue
             entries = []
             if native_inline_math:
                 from .font_geometry import _source_anchor_glyphs
@@ -2064,9 +2069,6 @@ def _preserve_vector_fractions(source, blocks, *, include_label=False, glyph_str
                         glyphs = _source_anchor_glyphs(page, chars, glyph_cache)
                         if glyphs and len(glyphs) == len(chars):
                             entries.extend((block, part, c, fitz.Rect(g['rect']), g['size']) for c, g in zip(chars, glyphs))
-            drawings = [d for d in page.get_drawings()
-                        if d['type'] == 's' and len(d['items']) == 1 and d['items'][0][0] == 'l'
-                        and d['rect'].height <= .01 and 5 < d['rect'].width < 100 and d['width'] <= 1]
             if native_inline_math >= 7 and include_label:
                 remaining_drawings = []
                 for drawing in drawings:
@@ -4044,7 +4046,8 @@ def load_plan(source: Path, path: Path, detections: list[dict] | None = None, *,
               skip_block_ids: set[str] | None = None,
               caption_space=None,
               protected_only_pages: set[int] | None = None,
-              page_progress: Callable[[int, int], None] | None = None) -> tuple[dict, list[dict]]:
+              page_progress: Callable[[int, int], None] | None = None,
+              precomputed_actual: dict | None = None) -> tuple[dict, list[dict]]:
     """核对源页与全覆盖分组；不接受伪造原文、坐标、重复翻译或遗漏正文。"""
     plan = json.loads(path.read_text(encoding='utf-8'))
     if plan.get('schema') != (2 if paragraph else 1) or plan.get('source_sha256') != digest(source):
@@ -4054,7 +4057,7 @@ def load_plan(source: Path, path: Path, detections: list[dict] | None = None, *,
     if bool(plan.get('rotated_captions')) != bool(caption_space):
         raise ValueError('版面计划中的竖排图注与源页取证结果不一致')
     publisher_revision = plan.get('publisher_layout_revision', 0)
-    actual = extract_layout(source, detections, paragraph=paragraph, journal_adapt="journal" in plan,
+    actual = precomputed_actual if precomputed_actual is not None else extract_layout(source, detections, paragraph=paragraph, journal_adapt="journal" in plan,
                             caption_space=caption_space,
                             journal_rules_version=plan.get("journal", {}).get("rules_version", 1),
                             section_boundaries=plan.get('grouping_revision') == 2,

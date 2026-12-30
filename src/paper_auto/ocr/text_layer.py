@@ -46,7 +46,33 @@ _TYPE1_MATH_ALIASES = {
     "radicalbt": "radical",
     "radicaltp": "radical",
     "radicalvertex": "radical",
-    "vextenddouble": "extender",
+    "vextenddouble": "bardbl",
+    "vextendsingle": "bar",
+    "parenleftBigg": "parenleft",
+    "parenrightBigg": "parenright",
+    "bracketleftBig": "bracketleft",
+    "bracketrightBig": "bracketright",
+    "bracketleftBigg": "bracketleft",
+    "bracketrightBigg": "bracketright",
+    "angbracketleftbig": "angleleft",
+    "angbracketrightbig": "angleright",
+    "angbracketleftBig": "angleleft",
+    "angbracketrightBig": "angleright",
+    "angbracketleftbigg": "angleleft",
+    "angbracketrightbigg": "angleright",
+    "angbracketleftBigg": "angleleft",
+    "angbracketrightBigg": "angleright",
+    "floorleftbig": "bracketleft",
+    "floorrightbig": "bracketright",
+    "ceilingleftbig": "bracketleft",
+    "ceilingrightbig": "bracketright",
+    "productdisplay": "product",
+    "producttext": "product",
+    "integraldisplay": "integral",
+    "integraltext": "integral",
+    "uniondisplay": "union",
+    "intersectiondisplay": "intersection",
+    "intersectiontext": "intersection",
 }
 
 
@@ -1082,6 +1108,64 @@ def build_prepared_pdf(
     if output.exists():
         raise FileExistsError("Prepared OCR output already exists")
     output.parent.mkdir(parents=True, exist_ok=True)
+    # Run deterministic local CMap repairs BEFORE invoking cloud OCR so native
+    # LaTeX/math-font pages that only failed due to broken Type1/Type3/CID ToUnicode
+    # tables become clean native pages in <0.1s without cloud OCR or ghost text layers.
+    cmap_repairs: list[dict] = []
+    repaired_bytes: bytes | None = None
+    if any(row.kind == "review" for row in classes):
+        with fitz.open(source) as probe:
+            cmap_repairs = repair_type1_cmaps(probe)
+            cmap_repairs.extend(repair_type3_cmaps(probe))
+            cmap_repairs.extend(repair_invalid_cid_cmaps(probe))
+            if cmap_repairs:
+                repaired_bytes = probe.tobytes(garbage=4, deflate=True)
+    if repaired_bytes is not None:
+        repaired_tmp = output.with_name(output.name + ".cmap.part")
+        repaired_tmp.write_bytes(repaired_bytes)
+        try:
+            reclassified = classify_pages(repaired_tmp)
+        except Exception:
+            repaired_tmp.unlink(missing_ok=True)
+            raise
+        remaining_selected = [row.page for row in reclassified if row.kind in {"ocr", "review"}]
+        if not remaining_selected:
+            with fitz.open(source) as original, fitz.open(repaired_tmp) as saved:
+                if len(saved) != len(original):
+                    repaired_tmp.unlink(missing_ok=True)
+                    raise ValueError("Prepared PDF page count changed")
+                for number in selected:
+                    if source_pixels(original[number - 1]) != source_pixels(saved[number - 1]):
+                        repaired_tmp.unlink(missing_ok=True)
+                        raise ValueError("Local CMap repair modified source pixels")
+            os.replace(repaired_tmp, output)
+            payload = {
+                "preparation_version": 2,
+                "source_sha256": sha256_file(source),
+                "pages": [
+                    {
+                        "page": row.page,
+                        "classification": row.kind,
+                        "printable_characters": row.printable_characters,
+                        "replacement_characters": row.replacement_characters,
+                    }
+                    for row in reclassified
+                ],
+                "requested_layout_model": None,
+                "provider_model_evidence": None,
+                "actual_model": None,
+                "evidence": "local_cmap_repaired",
+                "provider_job_ids": [],
+                "recognized_characters": 0,
+                "prepared_sha256": sha256_file(output),
+                "fallback_reason": None,
+                "cmap_repairs": cmap_repairs,
+            }
+            atomic_json(receipt, payload)
+            return output, payload
+        repaired_tmp.unlink(missing_ok=True)
+        classes = reclassified
+        selected = remaining_selected
     job, evidence = gateway.run(
         source, selected, requested_model=preferred_model, intent_dir=work_dir / "ocr",
     )
@@ -1095,16 +1179,19 @@ def build_prepared_pdf(
         raise ValueError("OCR result pages do not match the requested page manifest")
     with fitz.open(source) as original:
         _validate_pages(original, selected)
-        prepared = fitz.open(source)
-        cmap_repairs = repair_type1_cmaps(prepared)
-        cmap_repairs.extend(repair_type3_cmaps(prepared))
-        cmap_repairs.extend(repair_invalid_cid_cmaps(prepared))
-        if cmap_repairs:
-            # Reload so MuPDF's font/texttrace cache reflects repaired ToUnicode tables
-            # before replace_unmapped_cmap_glyphs inspects remaining invalid glyphs.
-            repaired_bytes = prepared.tobytes()
-            prepared.close()
+        if repaired_bytes is not None:
             prepared = fitz.open(stream=repaired_bytes, filetype="pdf")
+        else:
+            prepared = fitz.open(source)
+            cmap_repairs = repair_type1_cmaps(prepared)
+            cmap_repairs.extend(repair_type3_cmaps(prepared))
+            cmap_repairs.extend(repair_invalid_cid_cmaps(prepared))
+            if cmap_repairs:
+                # Reload so MuPDF's font/texttrace cache reflects repaired ToUnicode tables
+                # before replace_unmapped_cmap_glyphs inspects remaining invalid glyphs.
+                repaired_bytes = prepared.tobytes()
+                prepared.close()
+                prepared = fitz.open(stream=repaired_bytes, filetype="pdf")
         replaced = replace_unmapped_cmap_glyphs(prepared, selected, pages)
         cmap_repairs.extend(replaced)
         if replaced:

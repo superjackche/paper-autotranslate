@@ -148,8 +148,11 @@ class IndexProvider:
         self.bridge_url = bridge_url.rstrip("/")
         self.policy = policy
         self.work_dir = Path(work_dir) if work_dir else None
+        pool_limit = max(32, max_workers * 2)
         self.client = client or httpx.Client(
-            timeout=httpx.Timeout(30, read=read_timeout), trust_env=False
+            timeout=httpx.Timeout(30, read=read_timeout),
+            limits=httpx.Limits(max_connections=pool_limit, max_keepalive_connections=pool_limit),
+            trust_env=False,
         )
         self.owns_client = client is None
         self.max_workers = max_workers
@@ -160,8 +163,13 @@ class IndexProvider:
             max_backoff_seconds=max(policy.backoff_seconds, policy.max_backoff_seconds),
             clock=clock,
         )
-        self.admission = admission or AdmissionGate(4, 1, 3, policy.backoff_seconds, 3)
+        default_qps = max(1.0, float(os.environ.get("PAPER_AUTO_INDEX_QPS", "15")))
+        default_backoff = max(0.0, float(os.environ.get("PAPER_AUTO_INDEX_CLIENT_BACKOFF", "2")))
+        self.admission = admission or AdmissionGate(
+            max_workers, 1, default_qps, default_backoff, 3
+        )
         self._native_long = False
+        self._paper_glossary_cache: dict[str, str] | None = None
         try:
             self.router.start()
             self._wait_for_catalog()
@@ -236,6 +244,36 @@ class IndexProvider:
 
     def catalog_snapshot(self) -> dict:
         return {"policy": self.policy.model_dump(mode="json"), **self.router.snapshot()}
+
+    def _with_paper_glossary(self, context):
+        if getattr(context, "paper_glossary", None) is not None or self.work_dir is None:
+            return context
+        if self._paper_glossary_cache is None:
+            gp = self.work_dir / "paper-glossary.json"
+            if gp.is_file():
+                try:
+                    loaded_g = json.loads(gp.read_text(encoding="utf-8"))
+                    terms = loaded_g.get("terms") if isinstance(loaded_g, dict) else None
+                    self._paper_glossary_cache = terms if isinstance(terms, dict) else {}
+                except Exception:
+                    self._paper_glossary_cache = {}
+            else:
+                self._paper_glossary_cache = {}
+        if not self._paper_glossary_cache:
+            return context
+        from types import SimpleNamespace
+        attrs = {}
+        for attr in dir(context):
+            if attr.startswith("_"):
+                continue
+            try:
+                val = getattr(context, attr)
+            except Exception:
+                continue
+            if not callable(val):
+                attrs[attr] = val
+        attrs["paper_glossary"] = self._paper_glossary_cache
+        return SimpleNamespace(**attrs)
 
     def enable_native_long(self, probe_passed: bool) -> bool:
         candidates = set(self.policy.long_context_candidates)
@@ -358,7 +396,7 @@ class IndexProvider:
                         self.bridge_url + "/v1/chat/completions",
                         headers={"X-Index-Route": "exact"},
                         json={"model": route.model, "messages": [
-                            {"role": "user", "content": _translation_prompt(segment, context)}
+                            {"role": "user", "content": _translation_prompt(segment, self._with_paper_glossary(context))}
                         ], "temperature": 0.0, "stream": False},
                     )
                     status = response.status_code
@@ -483,6 +521,17 @@ def _translation_prompt(segment, context) -> str:
         anchors = anchors.get(segment.id, {})
     if isinstance(anchors, dict) and anchors:
         marker_instruction += "\nFixed anchor text: " + json.dumps(anchors, ensure_ascii=False)
+    paper_glossary = getattr(context, "paper_glossary", None)
+    if isinstance(paper_glossary, dict) and paper_glossary:
+        src_cf = segment.source.casefold()
+        matched_terms = {
+            term: target for term, target in paper_glossary.items()
+            if term and term.casefold() in src_cf
+        }
+        if matched_terms:
+            marker_instruction += "\nPreferred paper terminology (use consistently): " + json.dumps(
+                matched_terms, ensure_ascii=False, sort_keys=True
+            )
     repair = getattr(context, "repair_feedback", None) or {}
     feedback = repair.get(segment.id) if isinstance(repair, dict) else None
     if feedback is None and "previous_target" in repair:

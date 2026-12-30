@@ -111,12 +111,15 @@ class StepFunReviewer:
         self.model = primary.model
         self.timeout_seconds = primary.timeout_seconds
         self.extra_body = primary.extra_body
-        self.client = client or httpx.Client(timeout=primary.timeout_seconds, trust_env=False)
+        pool_limits = httpx.Limits(max_connections=32, max_keepalive_connections=32)
+        self.client = client or httpx.Client(
+            timeout=primary.timeout_seconds, limits=pool_limits, trust_env=False
+        )
         self.owns_client = client is None
         self._fallback_client = (
             None if fallback is None else
             (client if client is not None
-             else httpx.Client(timeout=fallback.timeout_seconds, trust_env=False))
+             else httpx.Client(timeout=fallback.timeout_seconds, limits=pool_limits, trust_env=False))
         )
 
     @staticmethod
@@ -729,3 +732,71 @@ class StepFunReviewer:
                 new_target = "• " + new_target.lstrip()
             accepted[sid] = new_target
         return accepted
+
+    def extract_glossary(self, excerpt: str) -> dict[str, str]:
+        """Layer 0: extract 10-25 key paper-specific terms and keep-English acronyms in 1 lightweight call."""
+        if not excerpt or not excerpt.strip():
+            return {}
+        system_prompt = (
+            "You are a scientific terminology specialist (English -> Simplified Chinese). "
+            "Given the opening excerpt, section headings, and frequent acronyms of an academic paper, "
+            "extract 10 to 25 paper-specific technical terms, model/method names, and acronyms that must "
+            "be translated consistently across the whole paper. "
+            "For standard acronyms, dataset names, or proper method names that should remain in English, "
+            "map the term to itself (e.g. 'LLM': 'LLM', 'MELON': 'MELON'). "
+            "Return ONLY a JSON object with a single key glossary mapping each source term to its target term."
+        )
+        endpoints = [self._primary] + ([self._fallback] if self._fallback is not None else [])
+        raw_content = None
+        for endpoint in endpoints:
+            client = self.client if endpoint is self._primary else self._fallback_client
+            extra = dict(endpoint.extra_body)
+            extra.setdefault("enable_thinking", False)
+            body = {
+                "model": endpoint.model,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": excerpt},
+                ],
+                "temperature": 0.0,
+                "max_tokens": 1024,
+                **extra,
+            }
+            try:
+                resp = client.post(
+                    endpoint.base_url + "/chat/completions",
+                    headers={"Authorization": f"Bearer {endpoint.api_key}"},
+                    json=body,
+                )
+                if not resp.is_success:
+                    continue
+                data = resp.json()
+                raw_content = data["choices"][0]["message"]["content"]
+                break
+            except Exception:
+                continue
+        if not raw_content:
+            return {}
+        text = raw_content.strip()
+        if "</think>" in text:
+            text = text.rsplit("</think>", 1)[-1].strip()
+        if text.startswith("```"):
+            text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.S).strip()
+        try:
+            parsed = json.loads(text)
+        except Exception:
+            m = re.search(r"\{[\s\S]*\}", text)
+            if not m:
+                return {}
+            try:
+                parsed = json.loads(m.group(0))
+            except Exception:
+                return {}
+        glossary = parsed.get("glossary") if isinstance(parsed, dict) else None
+        if not isinstance(glossary, dict):
+            return {}
+        return {
+            str(k).strip(): str(v).strip()
+            for k, v in glossary.items()
+            if isinstance(k, str) and isinstance(v, str) and k.strip() and v.strip()
+        }

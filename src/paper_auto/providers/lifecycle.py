@@ -6,10 +6,9 @@ runner to persist and execute.
 """
 from __future__ import annotations
 
-import os
-
 import hashlib
 import inspect
+import os
 from dataclasses import dataclass
 from typing import Callable, Iterable
 
@@ -21,6 +20,7 @@ from .index import (
     ReviewBudget,
     ReviewRejected,
     ReviewRequest,
+    ReviewResponse,
     is_preferred_model,
     redo_delay_seconds,
 )
@@ -257,7 +257,56 @@ def review_flagged(
             source_bound_validator = validator
     except (TypeError, ValueError):
         pass
-    for original in translations:
+    from concurrent.futures import ThreadPoolExecutor
+
+    originals = list(translations)
+    # Pre-plan unique eligible requests within budget so independent segments can be reviewed concurrently.
+    planned_requests: dict[str, tuple[ReviewRequest, dict]] = {}
+    planned_reviewed = set(budget.reviewed)
+    planned_chars = budget.characters
+    for original in originals:
+        segment = by_occurrence.get(original.get("occurrence_id"))
+        flags = list(original.get("quality_flags") or [])
+        if segment is None or segment["kind"] not in TRANSLATABLE_KINDS or not flags:
+            continue
+        if has_valid_review_evidence(original) or preserved_verbatim(segment, original):
+            continue
+        req = ReviewRequest(original.get("segment_id") or segment["segment_id"],
+                            segment["source"], original["target"], flags)
+        if req.segment_id in planned_requests:
+            continue
+        if req.segment_id in planned_reviewed:
+            continue
+        if (len(planned_reviewed) >= budget.maximum_segments
+                or planned_chars + len(req.source) > budget.maximum_characters):
+            continue
+        planned_reviewed.add(req.segment_id)
+        planned_chars += len(req.source)
+        planned_requests[req.segment_id] = (req, original)
+
+    max_review_workers = max(1, int(os.environ.get("PAPER_AUTO_REVIEW_WORKERS", "6")))
+    prefetched: dict[str, tuple[ReviewResponse | None, Exception | None]] = {}
+    if len(planned_requests) > 1 and max_review_workers > 1:
+        def _run_one(item: tuple[ReviewRequest, dict]) -> tuple[ReviewResponse | None, Exception | None]:
+            req, orig = item
+            rb = ReviewBudget(maximum_segments=1,
+                              maximum_characters=max(budget.maximum_characters, len(req.source)),
+                              reviewed=set())
+            try:
+                res = reviewer.review_or_block(
+                    req, rb,
+                    (lambda target, o=orig: source_bound_validator(target, source_for(o)))
+                    if source_bound_validator else validator)
+                return res, None
+            except Exception as exc:
+                return None, exc
+
+        with ThreadPoolExecutor(max_workers=min(max_review_workers, len(planned_requests))) as pool:
+            futs = {sid: pool.submit(_run_one, item) for sid, item in planned_requests.items()}
+            for sid, fut in futs.items():
+                prefetched[sid] = fut.result()
+
+    for original in originals:
         row = dict(original)
         segment = by_occurrence.get(row.get("occurrence_id"))
         flags = list(row.get("quality_flags") or [])
@@ -292,10 +341,16 @@ def review_flagged(
                              "quality_flags": sorted(set(flags + ["manual_review"]))})
                 continue
             try:
-                response = reviewer.review_or_block(
-                    request, review_budget,
-                    (lambda target: source_bound_validator(target, source_for(original)))
-                    if source_bound_validator else validator)
+                if request.segment_id in prefetched:
+                    pref_res, pref_err = prefetched[request.segment_id]
+                    if pref_err is not None:
+                        raise pref_err
+                    response = pref_res
+                else:
+                    response = reviewer.review_or_block(
+                        request, review_budget,
+                        (lambda target: source_bound_validator(target, source_for(original)))
+                        if source_bound_validator else validator)
                 budget.reviewed.add(request.segment_id)
                 budget.characters += len(request.source)
                 reviewed_by_segment[request.segment_id] = (request, response)
