@@ -779,14 +779,11 @@ def _run_preserved(root, *, provider, domain, plan_path, font_file, min_font_siz
                     except Exception:
                         h_fitted = []
                     if h_fitted:
-                        rx1 = max(
-                            max(
-                                p['rect'][2],
-                                p['origin'][0] + (bold_font or font).text_length(str(p.get('text', '')), fontsize=p.get('size', hf['size']))
-                                if 'origin' in p and 'text' in p else p['rect'][2],
-                            )
-                            for p in h_fitted if 'rect' in p
-                        )
+                        h_size = max((p.get('size', hf['size']) for p in h_fitted), default=hf['size'])
+                        h_text = target_for(u).strip()
+                        text_x1 = hr[0] + (bold_font or font).text_length(h_text, fontsize=h_size)
+                        rect_x1 = max(p['rect'][2] for p in h_fitted if 'rect' in p)
+                        rx1 = max(rect_x1, text_x1)
                         run_in_headings.append((hf['page'], hr, rx1))
         for u in units:
             u_frames = u.get('frames') or ()

@@ -755,10 +755,26 @@ def _parts(block: dict, page_number: int, links: list, *, paragraph=False, greek
                       if script_geometry >= 5 else text)
         for token in re.finditer(r'(?<![A-Za-z])[A-Za-z'+greek+'][A-Za-z'+greek+'0-9∧]*', token_text):
             run = chars[token.start():token.end()]
-            prose_word = italic_words and (token.group().lower() in {'the', 'and', 'or', 'for'} or
-                                            short_prose and token.group() in {'to', 'as'} or
-                                            botanical_text and all(tuple(c['origin']) in botanical_text for c in run) or
-                                            any(a <= token.start() and token.end() <= b for a,b in prose_spans))
+            # If an italic Latin token is directly preceded by a typographic ligature
+            # (e.g. 'ﬁne' -> 'ﬁ' + 'ne', 'ﬂow' -> 'ﬂ' + 'ow'), it is part of a longer
+            # English word, not a <=3-letter math variable.
+            ligature_word = (
+                token.start() > 0
+                and bool(re.fullmatch(r'[ﬀ-ﬆ]', chars[token.start() - 1]['c']))
+                and chars[token.start() - 1]['italic']
+            )
+            prose_word = italic_words and (
+                ligature_word
+                or token.group().lower() in {
+                    'the', 'and', 'or', 'for', 'all', 'not', 'one', 'two', 'new',
+                    'our', 'any', 'its', 'can', 'may', 'pre', 'non', 'sub', 'per',
+                    'via', 'use', 'but', 'are', 'was', 'has', 'had', 'out', 'off',
+                    'own', 'few', 'far', 'how', 'why', 'who',
+                }
+                or short_prose and token.group() in {'to', 'as'}
+                or botanical_text and all(tuple(c['origin']) in botanical_text for c in run)
+                or any(a <= token.start() and token.end() <= b for a, b in prose_spans)
+            )
             variable = (bool(re.search('['+greek+']', token.group())) or
                         (paragraph and all(c['italic'] for c in run) and
                          min(c['size'] for c in run) < .85*max(c['size'] for c in run)) or

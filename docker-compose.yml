@@ -46,6 +46,7 @@ services:
       PAPER_AUTO_DATABASE_URL: postgresql+psycopg://paper_api:${POSTGRES_PASSWORD:-paper_auto_dev}@postgres:5432/paper_auto
       PAPER_AUTO_STATE_DIR: /state
       PAPER_AUTO_DISPATCH_DIR: /state/dispatch
+      PAPER_AUTO_SEMANTIC_REVIEW: ${PAPER_AUTO_SEMANTIC_REVIEW:-true}
       PAPER_AUTO_INDEX_BRIDGE_URL: http://translator:8891
       PAPER_AUTO_PREFERRED_MODEL_ID: ${TRANSLATE_MODEL:-Index-Translate-35B-A3B}
       PAPER_AUTO_STEPFUN_BASE_URL: ${REVIEW_API_BASE:-https://api.openai.com/v1}

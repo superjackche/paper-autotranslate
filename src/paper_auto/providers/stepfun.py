@@ -634,3 +634,98 @@ class StepFunReviewer:
                             )
                             raise
                 raise
+
+    def review_semantic_batch(self, items: list[dict[str, str]]) -> dict[str, str]:
+        """Batch-audit translated segments for semantic inversions, scope errors, and terminology drift.
+
+        Returns a mapping {segment_id: corrected_target} ONLY for segments with genuine defects
+        whose corrected target passes strict deterministic anchor/bullet preservation checks.
+        Never raises on transient errors; returns {} on failure so translation is never blocked.
+        """
+        if not items:
+            return {}
+        system_prompt = (
+            "You are a strict bilingual scientific translation auditor (English -> Simplified Chinese). "
+            "You will receive a JSON array of {id, source, target} segments from an academic paper. "
+            "Inspect EVERY segment ONLY for genuine, objective defects:\n"
+            "1. Semantic/polarity inversions: a metric worsening/degrading is mistranslated as improving "
+            "(pay close attention to lower-is-better vs higher-is-better scientific metrics), or the "
+            "subject and object of a comparison ('A outperforms B', 'X exceeds Y') are swapped.\n"
+            "2. Syntactic/modifier scope errors: an appositive or modifier list is mis-parsed so the "
+            "translation changes what is being modified, selected, or measured.\n"
+            "3. Glaring terminology mistranslation or inconsistency across the batch (e.g. literal "
+            "mistranslation of standard technical terms, or inconsistent translations of the same "
+            "technical term within the same paper).\n"
+            "Do NOT rewrite already-accurate sentences for style. "
+            "Every immutable placeholder such as {v0}, {v1} MUST appear in the exact same order and count "
+            "as in source. If source starts with '• ', target MUST also start with '• '. "
+            "Return ONLY a JSON object: {\"patches\": [{\"id\": \"...\", \"target\": \"...\", \"reason\": \"...\"}]}. "
+            "If no segment has an objective defect, return {\"patches\": []}."
+        )
+        user_payload = json.dumps(
+            [{"id": it["id"], "source": it["source"], "target": it["target"]} for it in items],
+            ensure_ascii=False,
+        )
+        by_id = {it["id"]: it for it in items}
+        endpoints = [self._primary] + ([self._fallback] if self._fallback is not None else [])
+        raw_content = None
+        for endpoint in endpoints:
+            client = self.client if endpoint is self._primary else self._fallback_client
+            body = {
+                "model": endpoint.model,
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_payload},
+                ],
+                "temperature": 0.0,
+                **endpoint.extra_body,
+            }
+            try:
+                resp = client.post(
+                    endpoint.base_url + "/chat/completions",
+                    headers={"Authorization": f"Bearer {endpoint.api_key}"},
+                    json=body,
+                )
+                if not resp.is_success:
+                    continue
+                data = resp.json()
+                raw_content = data["choices"][0]["message"]["content"]
+                break
+            except Exception:
+                continue
+        if not raw_content:
+            return {}
+        text = raw_content.strip()
+        if "</think>" in text:
+            text = text.rsplit("</think>", 1)[-1].strip()
+        if text.startswith("```"):
+            text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text, flags=re.S).strip()
+        try:
+            parsed = json.loads(text)
+        except Exception:
+            m = re.search(r"\{[\s\S]*\}", text)
+            if not m:
+                return {}
+            try:
+                parsed = json.loads(m.group(0))
+            except Exception:
+                return {}
+        patches_list = parsed.get("patches") if isinstance(parsed, dict) else None
+        if not isinstance(patches_list, list):
+            return {}
+        accepted: dict[str, str] = {}
+        for entry in patches_list:
+            if not isinstance(entry, dict):
+                continue
+            sid = str(entry.get("id") or "")
+            new_target = str(entry.get("target") or "").strip()
+            orig = by_id.get(sid)
+            if not orig or not new_target or new_target == orig["target"].strip():
+                continue
+            src = orig["source"]
+            if _MARKER_RE.findall(new_target) != _MARKER_RE.findall(src):
+                continue
+            if src.lstrip().startswith("• ") and not new_target.lstrip().startswith(("•", "●", "▪", "-", "·")):
+                new_target = "• " + new_target.lstrip()
+            accepted[sid] = new_target
+        return accepted

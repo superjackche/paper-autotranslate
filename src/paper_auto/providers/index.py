@@ -359,7 +359,7 @@ class IndexProvider:
                         headers={"X-Index-Route": "exact"},
                         json={"model": route.model, "messages": [
                             {"role": "user", "content": _translation_prompt(segment, context)}
-                        ], "stream": False},
+                        ], "temperature": 0.0, "stream": False},
                     )
                     status = response.status_code
                     last_http_status = status

@@ -444,7 +444,7 @@ def source_anchor_ink_rectangles(page, characters, cache):
 
 
 def source_anchor_masks(source, regions, scale=4, *, allow_blank_soft_hyphen=False,
-                        on_white=False):
+                        on_white=False, allow_partial=False):
     """用原嵌入字体生成固定字形的独立透明掩模，不重绘或替换交付 PDF。
 
     实际字形的矩形仍可能包住旁边正文（尤其斜体 f）。掩模沿用原 CFF
@@ -462,8 +462,17 @@ def source_anchor_masks(source, regions, scale=4, *, allow_blank_soft_hyphen=Fal
             page = original[region['page'] - 1]
             if page.rotation or page.rect.x0 or page.rect.y0:
                 continue
-            glyphs = _source_anchor_glyphs(page, fixed_characters(region), cache,
+            chars = fixed_characters(region)
+            glyphs = _source_anchor_glyphs(page, chars, cache,
                                           allow_blank_soft_hyphen=allow_blank_soft_hyphen)
+            if not glyphs and allow_partial and chars:
+                partial = []
+                for ch in chars:
+                    one = _source_anchor_glyphs(page, [ch], cache,
+                                                allow_blank_soft_hyphen=allow_blank_soft_hyphen)
+                    if one:
+                        partial.extend(one)
+                glyphs = partial or None
             if glyphs:
                 supported.add(index)
                 bucket = pages.setdefault(region['page'], {})

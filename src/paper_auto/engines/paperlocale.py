@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import os
 import shutil
 import uuid
 from pathlib import Path
@@ -308,6 +309,41 @@ class PaperLocaleAdapter:
                     with self._lock:
                         write_json(work_dir / "model-events" / f"{uuid.uuid4().hex}.json",
                                    {"events": events})
+                    if os.environ.get("PAPER_AUTO_SEMANTIC_REVIEW", "").strip().lower() in {"1", "true", "yes"}:
+                        try:
+                            from ..job_runner import JobRuntime
+                            reviewer = JobRuntime._default_reviewer(None)
+                        except Exception:
+                            reviewer = None
+                        if reviewer is not None and hasattr(reviewer, "review_semantic_batch"):
+                            try:
+                                if hasattr(reviewer, "__enter__"):
+                                    reviewer.__enter__()
+                                batch_items = [
+                                    {
+                                        "id": str(result.id),
+                                        "source": str(getattr(segment, "text", "") or getattr(segment, "source", "") or ""),
+                                        "target": tgt,
+                                    }
+                                    for segment, result, tgt in zip(segments, results, normalized_targets)
+                                    if tgt and len(str(getattr(segment, "text", "") or getattr(segment, "source", "") or "")) >= 20
+                                ]
+                                patched_map: dict[str, str] = {}
+                                for start in range(0, len(batch_items), 15):
+                                    patched_map.update(reviewer.review_semantic_batch(batch_items[start:start + 15]))
+                                if patched_map:
+                                    normalized_targets = [
+                                        patched_map.get(str(result.id), tgt)
+                                        for result, tgt in zip(results, normalized_targets)
+                                    ]
+                            except Exception:
+                                pass
+                            finally:
+                                if hasattr(reviewer, "__exit__"):
+                                    try:
+                                        reviewer.__exit__(None, None, None)
+                                    except Exception:
+                                        pass
                     return [Translation(result.id, tgt, getattr(result, "provenance", None))
                             for result, tgt in zip(results, normalized_targets)]
 
