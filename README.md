@@ -4,7 +4,10 @@
 
 [简体中文](README.zh-CN.md) | **English**
 
-[![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
+[![Default Engine: bilibili/Index-Translate](https://img.shields.io/badge/Translation%20Engine-bilibili%2FIndex--Translate-FB7299?style=for-the-badge&logo=github)](https://github.com/bilibili/Index-Translate) [![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL%20v3-blue.svg?style=for-the-badge)](LICENSE) [![CI](https://img.shields.io/github/actions/workflow/status/superjackche/paper-autotranslate/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/superjackche/paper-autotranslate/actions)
+
+> [!TIP]
+> **Default Translation Engine: [bilibili/Index-Translate](https://github.com/bilibili/Index-Translate)** (`Index-Translate-35B-A3B`) — high-accuracy academic paper translation with a **free official API** out of the box! Big thanks to the Bilibili Index-Translate team; if you find the translation quality helpful, please consider starring [bilibili/Index-Translate](https://github.com/bilibili/Index-Translate). *(Any standard OpenAI-compatible API is also supported.)*
 
 ---
 

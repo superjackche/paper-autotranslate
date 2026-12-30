@@ -4,7 +4,10 @@
 
 **简体中文** | [English](README.md)
 
-[![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](LICENSE)
+[![默认翻译引擎: bilibili/Index-Translate](https://img.shields.io/badge/%E9%BB%98%E8%AE%A4%E7%BF%BB%E8%AF%91%E5%BC%95%E6%93%8E-bilibili%2FIndex--Translate-FB7299?style=for-the-badge&logo=github)](https://github.com/bilibili/Index-Translate) [![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL%20v3-blue.svg?style=for-the-badge)](LICENSE) [![CI](https://img.shields.io/github/actions/workflow/status/superjackche/paper-autotranslate/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/superjackche/paper-autotranslate/actions)
+
+> [!TIP]
+> **默认推荐翻译引擎：[bilibili/Index-Translate](https://github.com/bilibili/Index-Translate)**（`Index-Translate-35B-A3B`）—— 专为学术与长文本优化，提供**免费官方翻译 API**，开箱即用！非常感谢 B 站 Index-Translate 团队的开源与免费 API 支持，觉得翻译效果好的话欢迎给 [bilibili/Index-Translate](https://github.com/bilibili/Index-Translate) 点个 Star ⭐！（同时也完全支持任意 OpenAI 兼容接口自由切换。）
 
 ---
 
