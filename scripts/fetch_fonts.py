@@ -34,7 +34,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     data = json.loads(args.manifest.read_text(encoding="utf-8"))
-    fonts = data.get("fonts", [])
+    fonts = data.get("files") or data.get("fonts") or []
+    if not fonts:
+        raise SystemExit(f"No font entries found in {args.manifest}")
     args.dest.mkdir(parents=True, exist_ok=True)
 
     for entry in fonts:
