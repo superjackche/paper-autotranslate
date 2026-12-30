@@ -21,9 +21,9 @@ services:
       dockerfile: deploy/images/index.Containerfile
     restart: unless-stopped
     environment:
-      INDEX_TRANSLATE_API_BASE: ${TRANSLATE_API_BASE:-https://api.openai.com/v1}
+      INDEX_TRANSLATE_API_BASE: ${TRANSLATE_API_BASE:-https://index-translate.bilibili.com/v1}
       INDEX_TRANSLATE_API_KEY: ${TRANSLATE_API_KEY:-}
-      INDEX_TRANSLATE_MODEL: ${TRANSLATE_MODEL:-gpt-4o-mini}
+      INDEX_TRANSLATE_MODEL: ${TRANSLATE_MODEL:-Index-Translate-35B-A3B}
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8891/health || exit 1"]
       interval: 10s
@@ -47,7 +47,7 @@ services:
       PAPER_AUTO_STATE_DIR: /state
       PAPER_AUTO_DISPATCH_DIR: /state/dispatch
       PAPER_AUTO_INDEX_BASE_URL: http://translator:8891/v1
-      PAPER_AUTO_PREFERRED_MODEL_ID: ${TRANSLATE_MODEL:-gpt-4o-mini}
+      PAPER_AUTO_PREFERRED_MODEL_ID: ${TRANSLATE_MODEL:-Index-Translate-35B-A3B}
       PAPER_AUTO_STEPFUN_BASE_URL: ${REVIEW_API_BASE:-https://api.openai.com/v1}
       PAPER_AUTO_STEPFUN_MODEL: ${REVIEW_MODEL:-gpt-4o-mini}
       PAPER_AUTO_STEPFUN_API_KEY: ${REVIEW_API_KEY:-}
@@ -83,13 +83,35 @@ services:
       PAPER_AUTO_DISPATCH_DIR: /state/dispatch
       PAPER_AUTO_JOBS_DIR: /state/jobs
       PAPER_AUTO_INDEX_BASE_URL: http://translator:8891/v1
-      PAPER_AUTO_PREFERRED_MODEL_ID: ${TRANSLATE_MODEL:-gpt-4o-mini}
+      PAPER_AUTO_PREFERRED_MODEL_ID: ${TRANSLATE_MODEL:-Index-Translate-35B-A3B}
       PAPER_AUTO_STEPFUN_BASE_URL: ${REVIEW_API_BASE:-https://api.openai.com/v1}
       PAPER_AUTO_STEPFUN_MODEL: ${REVIEW_MODEL:-gpt-4o-mini}
       PAPER_AUTO_STEPFUN_API_KEY: ${REVIEW_API_KEY:-}
       PAPER_AUTO_OCR_GATEWAY_URL: http://ocr:18197
     volumes:
       - state:/state
+
+  watch:
+    profiles: ["watch"]
+    build:
+      context: .
+      dockerfile: deploy/images/app.Containerfile
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    command: ["python", "-m", "paper_auto.watch_folder", "--inbox", "/data/inbox", "--outbox", "/data/outbox", "--api-base", "http://api:8892"]
+    environment:
+      PAPER_AUTO_BACKEND_TOKEN: ${PAPER_AUTO_BACKEND_TOKEN:-change-me}
+      PAPER_AUTO_DEFAULT_ENGINE: ${PAPER_AUTO_DEFAULT_ENGINE:-auto}
+      PAPER_AUTO_GENERIC_WEBDAV_URL: ${PAPER_AUTO_GENERIC_WEBDAV_URL:-}
+      PAPER_AUTO_GENERIC_WEBDAV_USERNAME: ${PAPER_AUTO_GENERIC_WEBDAV_USERNAME:-}
+      PAPER_AUTO_GENERIC_WEBDAV_PASSWORD: ${PAPER_AUTO_GENERIC_WEBDAV_PASSWORD:-}
+      PAPER_AUTO_WEBHOOK_URL: ${PAPER_AUTO_WEBHOOK_URL:-}
+      PAPER_AUTO_WEBHOOK_SECRET: ${PAPER_AUTO_WEBHOOK_SECRET:-}
+    volumes:
+      - ./inbox:/data/inbox
+      - ./outbox:/data/outbox
 
   ocr:
     profiles: ["ocr"]

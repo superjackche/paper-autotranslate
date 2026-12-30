@@ -13,7 +13,7 @@ from typing import Any, Literal
 from urllib.parse import quote
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import Request as FastAPIRequest, FastAPI, HTTPException
 from fastapi import Request as HTTPRequest
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -789,6 +789,162 @@ def create_app(settings: Settings | None = None, session_factory=None, *,
                                                 .group_by(ModelEvent.requested_model, ModelEvent.actual_model,
                                                           ModelEvent.status)).all()]
         return {**catalog, "actual_model_counts": counts}
+
+    @app.post("/api/v1/documents", status_code=202)
+    async def submit_document(
+        request: FastAPIRequest,
+        title: str = "",
+        engine: str = "auto",
+        outputs: str = "mono,dual",
+        model_policy: str = "auto",
+    ):
+        """Accept a standalone PDF upload without requiring Zotero or WebDAV."""
+        data = await request.body()
+        if not data or not data.lstrip().startswith(b"%PDF-"):
+            raise HTTPException(400, "Request body must be a valid PDF document")
+        if len(data) > 200 * 1024 * 1024:
+            raise HTTPException(413, "PDF exceeds 200 MiB size limit")
+        output_list = [o.strip() for o in outputs.split(",") if o.strip() in {"mono", "dual"}]
+        if not output_list:
+            output_list = ["mono", "dual"]
+        if engine not in {"auto", "paperlocale", "babeldoc"}:
+            raise HTTPException(400, "Invalid engine")
+
+        source_sha = hashlib.sha256(data).hexdigest()
+        source_md5 = hashlib.md5(data).hexdigest()
+        source_key = f"doc-{source_sha[:16]}"
+        clean_title = (title or source_key).strip()[:200]
+        now = datetime.now(timezone.utc)
+        profile = v5_profile_hash(source_sha, "translate", engine, model_policy, output_list, 0)
+        identity = derive_job_id(source_md5, profile, 0, "")
+
+        with transaction() as session:
+            req_row = session.get(Request, source_key, with_for_update=True)
+            if req_row is None:
+                req_row = Request(
+                    source=source_key,
+                    parent=None,
+                    title=clean_title,
+                    state="queued",
+                    job_id=identity,
+                    source_md5=source_md5,
+                    created_at=now,
+                    updated_at=now,
+                )
+                session.add(req_row)
+            existing = session.get(Job, identity, with_for_update=True)
+            if existing is not None:
+                return {"job_id": existing.id, "source_key": source_key, "state": existing.state}
+
+            root = settings.state_dir / "jobs" / identity
+            root.mkdir(mode=0o700, parents=True, exist_ok=True)
+            from .ir import atomic_write_bytes, write_json
+
+            atomic_write_bytes(root / "source.pdf", data)
+            write_json(root / "manifest.json", {
+                "schema_version": "1.0", "job_id": identity, "source_sha256": source_sha,
+                "source_pages": 0, "profile_hash": profile, "engine": engine, "requested_engine": engine,
+                "engine_versions": {}, "paperlocale_version": None, "ocr_models": {}, "glossary_version": "",
+                "model_policy": model_policy, "created_at": now.isoformat(), "artifacts": [],
+                "legacy": {"v4_job_id": None, "v4_profile": None, "artifact_root": "jobs"},
+                "mode": "translate", "outputs": output_list, "source_key": source_key,
+                "title": clean_title, "redo_reference": None,
+                "index_policy": {
+                    "model_family": settings.model_family,
+                    "preferred_size_b": settings.preferred_size_b,
+                    "fallback_sizes_b": settings.fallback_sizes_b,
+                    "preview_sizes_b": settings.preview_sizes_b,
+                    "long_context_candidates": settings.long_context_candidates,
+                    "preferred_model_id": settings.preferred_model_id,
+                },
+                "font_policy": {"assets_root": "/opt/paper-auto-v5/assets/fonts", "dpi": 144},
+            })
+            job = Job(
+                id=identity, state="ready", stage="intake", source_sha256=source_sha,
+                profile_hash=profile, engine=engine if engine != "auto" else "paperlocale",
+                run_dir=str(root),
+                manifest={"schema_version": "1.0", "job_id": identity, "mode": "translate",
+                          "model_policy": model_policy, "outputs": output_list,
+                          "source_key": source_key, "title": clean_title, "artifacts": []},
+                created_at=now, next_at=now,
+            )
+            session.add(job)
+            req_row.job_id = identity
+            req_row.title = clean_title
+            req_row.state = "queued"
+            req_row.updated_at = now
+        return {"job_id": identity, "source_key": source_key, "state": "queued"}
+
+    def _opds_entries(session: Session) -> list[dict]:
+        jobs = session.execute(
+            select(Job).where(Job.state.in_(("translated", "published", "done"))).order_by(Job.created_at.desc())
+        ).scalars().all()
+        req_by_job = {
+            r.job_id: r for r in session.execute(select(Request).where(Request.job_id.is_not(None))).scalars().all()
+        }
+        items = []
+        for job in jobs:
+            req = req_by_job.get(job.id)
+            manifest = job.manifest if isinstance(job.manifest, dict) else {}
+            title = (req.title if req and req.title else None) or manifest.get("title") or manifest.get("source_key") or job.id[:12]
+            root = Path(job.run_dir) if job.run_dir else None
+            avail = []
+            if root and (root / "outputs/zh.pdf").is_file():
+                avail.append("outputs/zh.pdf")
+            if root and (root / "outputs/bilingual.pdf").is_file():
+                avail.append("outputs/bilingual.pdf")
+            if not avail and job.published_pair_sha256:
+                avail = ["outputs/zh.pdf", "outputs/bilingual.pdf"]
+            items.append({
+                "job_id": job.id,
+                "source_key": manifest.get("source_key") or (req.source if req else ""),
+                "title": title,
+                "engine": job.engine,
+                "models": job.models or [],
+                "source_sha256": job.source_sha256,
+                "created_at": job.created_at,
+                "updated_at": (req.updated_at if req else job.created_at),
+                "available_outputs": avail or ("outputs/zh.pdf", "outputs/bilingual.pdf"),
+            })
+        return items
+
+    @app.get("/opds")
+    @app.get("/opds/feed.xml")
+    def opds_catalog(request: FastAPIRequest, q: str = ""):
+        from .opds import build_opds_feed
+
+        with transaction() as session:
+            entries = _opds_entries(session)
+        base_url = str(request.base_url).rstrip("/")
+        xml_bytes = build_opds_feed(entries, base_url=base_url, query=q)
+        return Response(
+            content=xml_bytes,
+            media_type="application/atom+xml;profile=opds-catalog;kind=acquisition;charset=utf-8",
+        )
+
+    @app.get("/api/v1/jobs/{job_id}/csl.json")
+    def job_csl_json(job_id: str):
+        from .opds import build_csl_json
+
+        with transaction() as session:
+            job = session.get(Job, job_id)
+            if job is None:
+                raise HTTPException(404, "Job not found")
+            req = session.execute(select(Request).where(Request.job_id == job.id)).scalar_one_or_none()
+            manifest = job.manifest if isinstance(job.manifest, dict) else {}
+            title = (req.title if req and req.title else None) or manifest.get("title") or manifest.get("source_key") or job.id[:12]
+            record = build_csl_json({
+                "job_id": job.id,
+                "source_key": manifest.get("source_key") or "",
+                "title": title,
+                "engine": job.engine,
+                "source_sha256": job.source_sha256,
+                "created_at": job.created_at,
+            })
+        return Response(
+            content=json.dumps(record, ensure_ascii=False),
+            media_type="application/vnd.citationstyles.csl+json",
+        )
 
     @app.get("/api/v1/source")
     def source():

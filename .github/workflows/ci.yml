@@ -21,7 +21,7 @@ jobs:
       - name: Fetch & SHA-256 verify fonts
         run: uv run --frozen python scripts/fetch_fonts.py
       - name: Lint (ruff)
-        run: uv run --frozen ruff check src/paper_auto/local_worker.py tests/unit/test_local_worker.py scripts/fetch_fonts.py
+        run: uv run --frozen ruff check src/paper_auto/local_worker.py src/paper_auto/opds.py src/paper_auto/watch_folder.py src/paper_auto/publish/generic_webdav.py tests/unit/test_local_worker.py tests/unit/test_open_standards.py scripts/fetch_fonts.py
       - name: Build generic Zotero plugin (.xpi)
         run: |
           mkdir -p build

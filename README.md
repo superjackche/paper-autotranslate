@@ -1,6 +1,6 @@
 # Paper AutoTranslate
 
-**Unattended, self-hosted academic PDF translation pipeline for Zotero — with deterministic scientific QA gates, automatic LLM repair, and verified WebDAV publication.**
+**Self-hosted, unattended academic PDF translation platform — built on open standards (OPDS 1.2, Watch Folder, WebDAV, REST API, Webhook, CSL-JSON), with deterministic scientific QA gates and optional Zotero integration.**
 
 [简体中文](README.zh-CN.md) | **English**
 
@@ -10,12 +10,33 @@
 
 ## Why Paper AutoTranslate?
 
-Existing tools solve individual pieces of academic PDF translation — layout engines (`BabelDOC`, `PDFMathTranslate`), single-file validators (`PaperLocale`), or desktop-triggered Zotero plugins (`zotero-pdf2zh`). **Paper AutoTranslate** connects them into a **24/7 background pipeline** battle-tested across hundreds of real research papers:
+Paper AutoTranslate turns layout-preserving engines (`PaperLocale 0.8.20` + `BabelDOC 0.8.1`) into a **24/7 background translation server** that works with **whatever reader or workflow you already love** — KOReader, Readest, Calibre, PDF Expert, MarginNote, Obsidian, NAS folders, custom scripts, or Zotero:
 
-1. **Zero-Touch Zotero Loop**: Add a paper to Zotero → the background PostgreSQL queue picks it up even after you close your laptop → translates into both **Chinese-only** and **bilingual side-by-side** PDFs → uploads to WebDAV with SHA-256 verification and attaches them back to the Zotero item.
-2. **Deterministic Scientific QA + Self-Healing Review**: Every translated segment is tracked in a versioned Document IR ledger and checked against strict scientific preservation rules (formulas, numbers, units, URLs/DOIs, bibliography preservation, vector/image counts, CMap/Type 1 fonts, template placeholders). Rejected segments are automatically routed to a configurable LLM reviewer/repair loop instead of silently producing broken PDFs.
-3. **Decoupled Scanned-PDF OCR**: Native-text pages skip OCR completely. Scanned pages are routed through an optional asynchronous OCR gateway (`PaddleOCR-VL` / `PP-OCRv6`) that builds a protected searchable text layer before layout translation.
-4. **Bring Your Own OpenAI-Compatible API**: Works with OpenAI, DeepSeek, Bilibili Index-Translate, Ollama, vLLM, or any OpenAI-compatible `/v1/chat/completions` endpoint, with automatic model fallback and alias routing.
+1. **Open-Standard Access (No Reader Lock-In)**:
+   - **Watch Folder (`inbox/` → `outbox/`)**: Drop any PDF into a folder; translated Chinese (`-zh.pdf`), bilingual (`-bilingual.pdf`), and QA report (`-qa.json`) appear automatically.
+   - **OPDS 1.2 Catalog (`/opds`)**: Subscribe from KOReader, Readest, Thorium, Calibre, KyBook, or Panels to browse, search, and download translated papers directly.
+   - **Generic RFC 4918 WebDAV**: Push outputs to any WebDAV server (iPad Files, PDF Expert, MarginNote, GoodNotes, Obsidian, Nextcloud, rclone).
+   - **REST API + HMAC Webhooks + CSL-JSON**: Upload PDFs via `POST /api/v1/documents`, receive signed completion webhooks, and export standard CSL-JSON citation metadata (`/api/v1/jobs/{id}/csl.json`).
+   - **Optional Zotero 7+ Adapter**: Prefer Zotero? Install the optional plugin and fill in your Zotero/WebDAV credentials for automatic library syncing and local prefetch.
+2. **Deterministic Scientific QA + Self-Healing Review**: Every translated segment is tracked in a versioned Document IR ledger and verified against strict preservation rules (formulas, numbers, units, URLs/DOIs, bibliography, vectors/images, fonts). Rejected segments automatically enter a configurable LLM review/repair loop.
+3. **Decoupled Scanned-PDF OCR**: Native-text pages skip OCR completely. Scanned pages route through an optional asynchronous OCR gateway (`PaddleOCR-VL` / `PP-OCRv6`) to build a protected searchable text layer.
+
+---
+
+## Recommended Translation Engine: `bilibili/Index-Translate`
+
+Paper AutoTranslate defaults to and strongly recommends **[bilibili/Index-Translate](https://github.com/bilibili/Index-Translate)** (`Index-Translate-35B-A3B` via `https://index-translate.bilibili.com/v1`):
+
+- High-accuracy academic translation tailored for research papers (tested across hundreds of real papers).
+- **Free official API** out of the box — zero API key setup required to get started.
+- **Standard OpenAI-Compatible Interface**: You can switch to **any** OpenAI-compatible `/v1/chat/completions` provider at any time by editing `.env`:
+
+| Provider | `TRANSLATE_API_BASE` | `TRANSLATE_MODEL` |
+| --- | --- | --- |
+| **Bilibili Index-Translate (Default & Recommended)** | `https://index-translate.bilibili.com/v1` | `Index-Translate-35B-A3B` |
+| **DeepSeek** | `https://api.deepseek.com/v1` | `deepseek-chat` |
+| **OpenAI** | `https://api.openai.com/v1` | `gpt-4o-mini` |
+| **Ollama / vLLM (Self-hosted)** | `http://host.docker.internal:11434/v1` | `qwen2.5:14b` / `hy-mt3-30b-a3b` |
 
 ---
 
@@ -23,20 +44,27 @@ Existing tools solve individual pieces of academic PDF translation — layout en
 
 ```mermaid
 flowchart LR
-    Z[Zotero Desktop + Plugin] <-->|Enqueue / Status / Prefetch| API[paper-v5 API :8892]
+    subgraph Clients["Open-Standard Clients & Optional Adapters"]
+        WF["Watch Folder (inbox/ -> outbox/)"]
+        OPDS["OPDS 1.2 Readers (KOReader / Readest / Calibre)"]
+        API_C["REST API / CLI / Webhooks"]
+        Z["Optional: Zotero 7+ Plugin"]
+    end
+
+    WF & OPDS & API_C & Z <--> API["paper-v5 API :8892"]
     API <--> DB[(PostgreSQL Queue & IR)]
-    API -->|Dispatch Spool| W[Worker / Job Runner]
-    W -->|Text Segments| TR[Translator Bridge :8891]
-    TR --> LLM1[Any OpenAI-Compatible LLM]
-    W -->|QA Rejected Segments| REV[Optional Reviewer LLM]
-    W -->|Scanned Pages Only| OCR[Optional OCR Gateway :18197]
-    W -->|Layout & Render| ENG[PaperLocale + BabelDOC]
-    API -->|SHA-256 Verified Upload| DAV[WebDAV + Zotero API]
+    API -->|Dispatch Spool| W["Worker / Job Runner"]
+    W --> TR["Translator Bridge :8891"]
+    TR -->|Default| IDX["bilibili/Index-Translate (or any OpenAI API)"]
+    W -->|QA Rejected| REV["Optional Reviewer LLM"]
+    W -->|Scanned Pages| OCR["Optional OCR Gateway :18197"]
+    W -->|Layout & Render| ENG["PaperLocale 0.8.20 + BabelDOC 0.8.1"]
+    API --> OUT["Local Outbox / OPDS / Generic WebDAV / Optional Zotero"]
 ```
 
 ---
 
-## Quick Start (Docker Compose)
+## Quick Start (Docker Compose — Zero Zotero Required)
 
 ### 1. Clone and configure
 
@@ -46,51 +74,47 @@ cd paper-autotranslate
 cp .env.example .env
 ```
 
-Edit `.env` and fill in:
-- `PAPER_AUTO_BACKEND_TOKEN`: random shared secret for the Zotero plugin.
-- `ZOTERO_USER_ID`, `ZOTERO_API_KEY`, `WEBDAV_BASE_URL`, `WEBDAV_USERNAME`, `WEBDAV_PASSWORD`.
-- `TRANSLATE_API_BASE`, `TRANSLATE_API_KEY`, `TRANSLATE_MODEL` (any OpenAI-compatible endpoint).
-- `REVIEW_API_BASE`, `REVIEW_API_KEY`, `REVIEW_MODEL` (optional reviewer/repair model).
+`.env.example` already defaults to **bilibili/Index-Translate** — you only need to set `PAPER_AUTO_BACKEND_TOKEN` and `POSTGRES_PASSWORD` to start translating immediately.
 
-### 2. Start the stack
+### 2. Start the server (with optional Watch Folder)
 
 ```bash
+# Core API + Worker + Index-Translate bridge
 docker compose up -d --build
+
+# Or include the Watch Folder daemon (drop PDFs in ./inbox -> outputs in ./outbox)
+docker compose --profile watch up -d --build
 ```
 
-> During the first image build, `scripts/fetch_fonts.py` automatically downloads and SHA-256 verifies the open-licensed CJK/Latin fonts listed in `assets/fonts/provenance.json` (~88 MB).
+> On the first build, `scripts/fetch_fonts.py` automatically downloads and SHA-256 verifies the open-licensed CJK/Latin fonts listed in `assets/fonts/provenance.json` (~88 MB).
 
-Verify health:
+### 3. Translate your first paper
 
-```bash
-curl -fsS http://127.0.0.1:8892/healthz
-```
+- **Option A — Watch Folder**: Drop `my-paper.pdf` into `./inbox/`. Translated `my-paper-zh.pdf`, `my-paper-bilingual.pdf`, and `my-paper-qa.json` will appear in `./outbox/`.
+- **Option B — Direct HTTP API**:
+  ```bash
+  curl -X POST "http://127.0.0.1:8892/api/v1/documents?title=MyPaper" \
+    -H "Authorization: Bearer $PAPER_AUTO_BACKEND_TOKEN" \
+    -H "Content-Type: application/pdf" \
+    --data-binary @my-paper.pdf
+  ```
+- **Option C — OPDS 1.2 Reader**: Point KOReader / Readest / Calibre to `http://<your-host>:8892/opds`.
+- **Option D — Optional Zotero Plugin**: Download `Paper-AutoTranslate-0.3.3.xpi` from [GitHub Releases](https://github.com/superjackche/paper-autotranslate/releases), install via **Tools → Add-ons → Install Add-on From File…**, and configure your Zotero credentials in `.env`.
 
-### 3. Optional: Enable Scanned-PDF OCR
+### 4. Optional: Enable Scanned-PDF OCR
 
 ```bash
 cp deploy/compose/ocr-config.example.toml deploy/compose/ocr-config.toml
-# Fill in your PaddleOCR / AI Studio token & consumer token
 docker compose --profile ocr up -d --build
 ```
 
 ---
 
-## Zotero Plugin (Zotero 7+)
+## Production Deployment & Local Ops Split
 
-1. Download the pre-built `Paper-AutoTranslate-0.3.3.xpi` from [GitHub Releases](https://github.com/superjackche/paper-autotranslate/releases) (or build it yourself with `python3 src/autotranslate/build.py build/Paper-AutoTranslate-0.3.3.xpi`).
-2. In Zotero: **Tools → Add-ons → Install Add-on From File…** and select the `.xpi`.
-3. Open the Paper AutoTranslate panel and enter your backend URL (e.g. `http://127.0.0.1:8892` or your reverse-proxy HTTPS URL) and `PAPER_AUTO_BACKEND_TOKEN`.
+For rootless **Podman + systemd Quadlet** deployments (or keeping personal secrets/backups decoupled from this upstream repo), see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [BUILD.md](BUILD.md).
 
-Optional: enable automatic prefetching of newly translated PDFs in Zotero Config Editor (`extensions.zotero.paper-auto.prefetch.enabled = true`).
-
----
-
-## Production Hardening & Advanced Deployment
-
-For rootless **Podman + systemd Quadlet** production deployments (per-job memory-limited containers, isolated egress networks, SFTP backup/restore), see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [BUILD.md](BUILD.md).
-
-Optional Rust parser patches for BabelDOC 0.8.1 (fixing symmetric formula IoU, `{identifier}` slots, placeholder spacing, and PGF/TikZ leading `ClosePath`) are included in `patches/babeldoc-0.8.1-runtime-guards/`.
+Optional Rust parser patches for BabelDOC 0.8.1 are included in `patches/babeldoc-0.8.1-runtime-guards/`.
 
 ---
 
@@ -98,20 +122,21 @@ Optional Rust parser patches for BabelDOC 0.8.1 (fixing symmetric formula IoU, `
 
 ```bash
 uv sync --locked --extra engine-a
+uv run --frozen python scripts/fetch_fonts.py
 uv run --frozen --extra engine-a pytest -q
 ```
-
-All 430+ unit and integration tests run offline using synthetic PDFs and loopback HTTP mocks.
 
 ---
 
 ## Scope & Non-Goals
 
-- **Scope**: Self-hosted automation queue, Document IR ledger, deterministic scientific QA gates, LLM repair loop, Zotero/WebDAV verified publication, and desktop plugin.
-- **Non-Goals**: This project is an orchestration and quality-assurance layer, not a replacement for upstream PDF layout engines. PDF-specific layout/font bugs in exotic LaTeX papers should generally be reported or upstreamed to [BabelDOC](https://github.com/funstory-ai/BabelDOC) or [PaperLocale](https://github.com/hazugi2004/paperlocale).
+- **Scope**: Self-hosted automation queue, open-standard ingestion/distribution (Watch Folder, OPDS 1.2, Generic WebDAV, REST/Webhook/CSL-JSON), Document IR ledger, deterministic scientific QA gates, LLM repair loop, and optional Zotero integration.
+- **Non-Goals**: This project is an orchestration and quality-assurance platform, not a replacement for upstream PDF layout engines. Exotic LaTeX PDF layout bugs should be reported upstream to [BabelDOC](https://github.com/funstory-ai/BabelDOC) or [PaperLocale](https://github.com/hazugi2004/paperlocale).
 
 ---
 
 ## License & Acknowledgments
 
-Distributed under the **GNU Affero General Public License v3.0 only (`AGPL-3.0-only`)**. See [LICENSE](LICENSE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for complete third-party attributions, vendored patches (`vendor/paperlocale/0.8.20/V5-PATCHES.md`), and open font licenses.
+Distributed under **GNU Affero General Public License v3.0 only (`AGPL-3.0-only`)**. See [LICENSE](LICENSE), [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md), and `vendor/paperlocale/0.8.20/V5-PATCHES.md`.
+
+Special thanks to [bilibili/Index-Translate](https://github.com/bilibili/Index-Translate), [BabelDOC](https://github.com/funstory-ai/BabelDOC), and [PaperLocale](https://github.com/hazugi2004/paperlocale).
