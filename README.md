@@ -11,22 +11,6 @@
 
 ---
 
-## Real-World Showcase
-
-Unedited side-by-side output from **Paper AutoTranslate (`PaperLocale 0.8.20` + `bilibili/Index-Translate-35B-A3B`)** on the public paper *Attention Is All You Need* ([arXiv:1706.03762](https://arxiv.org/abs/1706.03762), 15 pages, 96 segments, `qa_status: passed` — including 1 mismatched parenthesis automatically caught and repaired by the QA + review loop):
-
-| Architecture Figure & Inline Math (Page 3) |
-| :---: |
-| ![Attention Is All You Need Page 3 Comparison](docs/assets/attention-p3-architecture.png) |
-
-| Scientific Results Table, Citations & Metrics (Page 8) |
-| :---: |
-| ![Attention Is All You Need Page 8 Comparison](docs/assets/attention-p8-table.png) |
-
-> **Battle-tested at scale**: Validated end-to-end across **287 real multi-discipline research papers (114,268 segments)** with 100% SHA-256 verified output pairs and zero silent QA gate bypasses.
-
----
-
 ## Why Paper AutoTranslate?
 
 Paper AutoTranslate turns layout-preserving engines (`PaperLocale 0.8.20` + `BabelDOC 0.8.1`) into a **24/7 background translation server** that works with **whatever reader or workflow you already love** — KOReader, Readest, Calibre, PDF Expert, MarginNote, Obsidian, NAS folders, custom scripts, or Zotero:

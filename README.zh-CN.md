@@ -11,22 +11,6 @@
 
 ---
 
-## 真实效果展示（无后期修图）
-
-以下为本系统（**`PaperLocale 0.8.20` + `bilibili/Index-Translate-35B-A3B`**）对经典公开论文 *Attention Is All You Need*（[arXiv:1706.03762](https://arxiv.org/abs/1706.03762)，全文 15 页 / 96 个片段）真实端到端直出对比，最终 `qa_status: passed`（运行期间确定性 QA 门禁自动拦截并经审校回路修复了 1 处真实括号漏配对错误）：
-
-| 经典架构图与行内数学公式保留（第 3 页） |
-| :---: |
-| ![Attention Is All You Need 第 3 页原文与译文对比](docs/assets/attention-p3-architecture.png) |
-
-| 复杂三线表、科学计数法与引用保真（第 8 页） |
-| :---: |
-| ![Attention Is All You Need 第 8 页原文与译文对比](docs/assets/attention-p8-table.png) |
-
-> **大规模实战验证**：已在 **287 篇跨学科真实学术论文（共 114,268 个翻译片段）** 上完成全量端到端发布与 SHA-256 校验，所有公式、数字、单位、参考文献与矢量图均经过确定性门禁把关。
-
----
-
 ## 为什么做 Paper AutoTranslate？
 
 Paper AutoTranslate 将保版排版引擎（`PaperLocale 0.8.20` + `BabelDOC 0.8.1`）封装成一套经数百篇真实论文实战打磨的 **7×24 小时无人值守翻译服务**，**不绑定任何单一文献管理工具或阅读器**：
