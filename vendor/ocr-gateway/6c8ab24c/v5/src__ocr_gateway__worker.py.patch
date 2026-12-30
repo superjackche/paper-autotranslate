@@ -1,0 +1,120 @@
+--- a/src/ocr_gateway/worker.py
++++ b/src/ocr_gateway/worker.py
+@@ -13,7 +13,7 @@
+ from typing import TypeVar
+ 
+ import httpx
+-from pydantic import BaseModel, ValidationError
++from pydantic import BaseModel, Field, JsonValue, ValidationError
+ 
+ from .config import Settings
+ from .documents import atomic_write, prepare_parts, sha256_file
+@@ -29,6 +29,7 @@
+     "provider_page_order_mismatch": "Paddle returned inconsistent page indices",
+     "provider_auth_failed": "Paddle rejected the configured credential",
+     "provider_input_rejected": "Paddle rejected the input file or options",
++    "provider_model_rejected": "Paddle rejected the requested layout model",
+     "provider_queue_full": "Paddle's submission queue stayed full through the retry budget",
+     "provider_timeout": "The accepted Paddle job exceeded the processing deadline",
+     "submission_unknown": "The Paddle submission could not be reconciled by batch ID",
+@@ -36,6 +37,7 @@
+     "input_changed": "The stored input does not match its submission hash",
+     "storage_error": "OCR could not read or persist an artifact",
+     "invalid_checkpoint": "The stored OCR results do not match the expected page manifest",
++    "provider_model_mismatch": "Paddle returned conflicting model evidence for one batch",
+ }
+ 
+ 
+@@ -54,6 +56,7 @@
+     provider_id: str
+     input_sha256: str
+     pages: list[Page]
++    provider_model_evidence: dict[str, JsonValue] = Field(default_factory=dict)
+ 
+ 
+ @dataclass(frozen=True)
+@@ -153,12 +156,13 @@
+             return
+         upload = json.loads(part["upload"])
+         try:
+-            provider_id = await self.paddle.submit(
++            provider_id, evidence = await self.paddle.submit(
+                 path,
+                 upload["media_type"],
+                 upload["mode"],
+                 json.loads(part["options"]),
+                 part["batch_id"],
++                part["model"],
+             )
+         except PaddleError as exc:
+             if exc.disposition != "queue_full":
+@@ -171,7 +175,7 @@
+                 final_error=error_detail(exc.code) if exhausted else None,
+             )
+         else:
+-            self.store.accepted_part(part, provider_id, self.settings.poll_seconds)
++            self.store.accepted_part(part, provider_id, self.settings.poll_seconds, evidence or None)
+ 
+     async def reconcile(self, part: sqlite3.Row) -> None:
+         if time() - part["started_at"] >= self.settings.reconcile_seconds:
+@@ -184,7 +188,13 @@
+             self.store.defer_part(part, max(self.settings.poll_seconds, exc.retry_after))
+             return
+         if len(providers) == 1:
+-            self.store.accepted_part(part, providers[0], 0)
++            evidence = json.loads(part["provider_model_evidence"] or "{}")
++            self.store.accepted_part(part, providers[0], 0, evidence or None)
++            remote = await self.paddle.status(providers[0])
++            self.store.accepted_part(
++                part, providers[0], self.settings.poll_seconds,
++                remote.provider_model_evidence or None,
++            )
+         elif providers:
+             self.store.failed_part(part, error_detail("submission_multiple_jobs"))
+         else:
+@@ -222,7 +232,7 @@
+         elif status.jsonl_url and status.state == "done":
+             upload = json.loads(part["upload"])
+             checkpoint.parent.mkdir(mode=0o700, exist_ok=True)
+-            pages = await self.paddle.pages(
++            pages, evidence = await self.paddle.pages(
+                 status.jsonl_url,
+                 upload["mode"],
+                 numbers,
+@@ -231,9 +241,16 @@
+                 f"/v1/jobs/{part['job_id']}",
+             )
+             result = Checkpoint(
+-                provider_id=part["provider_id"], input_sha256=part["input_sha256"], pages=pages
++                provider_id=part["provider_id"], input_sha256=part["input_sha256"], pages=pages,
++                provider_model_evidence=evidence,
+             )
+             await on_disk(lambda: atomic_write(checkpoint, result.model_dump_json().encode()))
++            merged = dict(json.loads(part["provider_model_evidence"] or "{}"))
++            for key, value in evidence.items():
++                if key in merged and merged[key] != value:
++                    raise PaddleError("provider_model_mismatch")
++                merged[key] = value
++            self.store.accepted_part(part, part["provider_id"], 0, merged or None)
+             self.store.completed_part(part, len(pages))
+         else:
+             self.store.defer_part(part, self.settings.poll_seconds)
+@@ -269,10 +286,18 @@
+         if len(numbers) != job["pages_total"] or numbers != sorted(set(numbers)):
+             raise PaddleError("invalid_checkpoint")
+         upload = json.loads(job["upload"])
++        evidence: dict[str, JsonValue] = {}
++        for part in parts:
++            part_evidence = json.loads(part["provider_model_evidence"] or "{}")
++            for key, value in part_evidence.items():
++                if key in evidence and evidence[key] != value:
++                    raise PaddleError("provider_model_mismatch")
++                evidence[key] = value
+         result = Result(
+             job_id=job["id"],
+             mode=upload["mode"],
+             model=job["model"],
++            provider_model_evidence=evidence,
+             source={
+                 "sha256": upload["sha256"],
+                 "media_type": upload["media_type"],

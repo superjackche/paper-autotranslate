@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "asset": "DejaVu Sans Mono Latin subsets",
+  "upstream": "https://dejavu-fonts.github.io/",
+  "distribution_source": "Debian fonts-dejavu-core 2.37-8",
+  "license": "Bitstream Vera / DejaVu (permissive; see LICENSE.txt)",
+  "modification": "fontTools subset of Latin, Greek, Cyrillic, punctuation, arrows, mathematical and box-drawing ranges; glyph names and OpenType layout features retained",
+  "font_software_fs_type": 0,
+  "files": [
+    {
+      "file": "DejaVuSansMono-Regular.ttf",
+      "source": "DejaVuSansMono.ttf",
+      "source_sha256": "54bf827eb99404e8f430c330ad30f063334f637eba0109b6a18d4f566a8e9dd8",
+      "sha256": "4b2b60e6581ed1734f85bff58c41c976b2e1383601d9c7774a25ec99dd2f1666"
+    },
+    {
+      "file": "DejaVuSansMono-Bold.ttf",
+      "source": "DejaVuSansMono-Bold.ttf",
+      "source_sha256": "0d3c03d1b667192f91223660a3163325cf83132662fe4d9f7d6e596bf7a995c2",
+      "sha256": "3f05be8de28c4206a459bc521311e4f00e0ea566ee26d5ebf3e019aa35a9001b"
+    },
+    {
+      "file": "DejaVuSansMono-Oblique.ttf",
+      "source": "DejaVuSansMono-Oblique.ttf",
+      "source_sha256": "710323dd803666c37988df68e736c233d96efdf5c770c8ee28f4c4f4b84fb32d",
+      "sha256": "27ea42f5ca1bbce30184bea4a4ccca629c53bfc29f23331d5e4f7f46fcc56a99"
+    },
+    {
+      "file": "DejaVuSansMono-BoldOblique.ttf",
+      "source": "DejaVuSansMono-BoldOblique.ttf",
+      "source_sha256": "2084995adab143b149258f5944b7f863804796b753014526bd7f7915b1b20770",
+      "sha256": "5c17c5357fec9347b5334440926657e4474ce299c9f0d77eddfcca25da290fbf"
+    }
+  ]
+}

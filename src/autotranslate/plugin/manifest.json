@@ -1,0 +1,14 @@
+{
+  "manifest_version": 2,
+  "name": "Paper AutoTranslate",
+  "version": "0.3.3",
+  "description": "Modern Zotero paper translation queue with PaddleOCR-VL-1.8 and Index-Translate.",
+  "author": "Jack",
+  "applications": {
+    "zotero": {
+      "id": "paper-autotranslate@superjackche.github.io",
+      "strict_min_version": "7.0",
+      "strict_max_version": "10.*"
+    }
+  }
+}

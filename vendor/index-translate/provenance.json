@@ -1,0 +1,11 @@
+{
+  "upstream_repository": "https://github.com/bilibili/Index-Translate",
+  "upstream_commit": "92d9ef5721023e0c2f3fd68eae184ccc3262deab",
+  "upstream_path": "inference/llm/call_api.py",
+  "base_description": "Preserved official bridge after the earlier HTTP/2 pooling and response-handling changes; exact preimage for the current model-fallback patch, not claimed to be pristine upstream bytes.",
+  "base_file": "pooled-base.py",
+  "base_sha256": "0c8ae21dba5f08f91c01afcfed6664dddad876187814ad3003ccd2199cce1016",
+  "patch": "patches/index-translate-model-fallback.patch",
+  "patched_sha256": "c249f66ffdda22a75c859a634c4789f1172a658f4ac69b68e1e93b60efbf4c8a",
+  "patch_sha256": "71c368a385e56936c2105e77b0ba06ecf61c396e70b16de7109deb094fe42efc"
+}

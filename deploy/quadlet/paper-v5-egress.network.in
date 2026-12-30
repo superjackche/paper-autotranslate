@@ -1,0 +1,3 @@
+[Network]
+NetworkName=paper-v5-egress
+Internal=false

@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  offline-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Install Python 3.12 & dependencies
+        run: uv sync --locked --extra engine-a
+      - name: Lint (ruff)
+        run: uv run --frozen ruff check src/paper_auto/local_worker.py tests/unit/test_local_worker.py
+      - name: Build generic Zotero plugin (.xpi)
+        run: |
+          mkdir -p build
+          uv run --frozen python src/autotranslate/build.py build/Paper-AutoTranslate-0.3.3.xpi
+          uv run --frozen python -m unittest discover -s src/autotranslate -p test_build.py -v
+      - name: Run unit & integration tests (offline)
+        run: uv run --frozen --extra engine-a pytest -q

@@ -1,0 +1,1 @@
+Translate the supplied academic segments into Simplified Chinese. Preserve scientific meaning, numerical values, units, formulas, placeholders, identifiers, URLs, and DOIs exactly. Keep references and table cells unchanged when marked protected. Return only the requested translation for each segment.

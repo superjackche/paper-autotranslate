@@ -1,0 +1,270 @@
+--- a/rust/pipeline_stages/src/stages/styles_and_formulas.rs
++++ b/rust/pipeline_stages/src/stages/styles_and_formulas.rs
+@@ -72,8 +72,66 @@
+     let mut is_formula_tags = Vec::with_capacity(characters.len());
+     let mut corner_mark_flags = Vec::with_capacity(characters.len());
+     let mut char_reasons = Vec::with_capacity(characters.len());
++    let mut brace_placeholder = vec![false; characters.len()];
++    let mut placeholder_formula_active = false;
++    let mut brace_index = 0usize;
++    while brace_index < characters.len() {
++        if characters[brace_index]
++            .char_unicode_cow()
++            .as_deref()
++            == Some("{")
++        {
++            let mut end = brace_index + 1;
++            let first = characters
++                .get(end)
++                .and_then(|c| c.char_unicode_cow())
++                .and_then(|s| {
++                    let mut chars = s.chars();
++                    let first = chars.next()?;
++                    chars.next().is_none().then_some(first)
++                });
++            if first.is_some_and(|ch| ch.is_ascii_alphabetic() || ch == '_') {
++                end += 1;
++                while end < characters.len() {
++                    let next = characters
++                        .get(end)
++                        .and_then(|c| c.char_unicode_cow())
++                        .and_then(|s| {
++                            let mut chars = s.chars();
++                            let first = chars.next()?;
++                            chars.next().is_none().then_some(first)
++                        });
++                    if next.is_some_and(|ch| ch.is_ascii_alphanumeric() || ch == '_') {
++                        end += 1;
++                    } else {
++                        break;
++                    }
++                }
++                if end < characters.len()
++                    && characters[end].char_unicode_cow().as_deref() == Some("}")
++                {
++                    for slot in &mut brace_placeholder[brace_index..=end] {
++                        *slot = true;
++                    }
++                    brace_index = end + 1;
++                    continue;
++                }
++            }
++        }
++        brace_index += 1;
++    }
+ 
+     for (index, character) in characters.iter().enumerate() {
++        let previous_is_placeholder = index > 0 && brace_placeholder[index - 1];
++        if previous_is_placeholder && !brace_placeholder[index] && placeholder_formula_active {
++            placeholder_formula_active = false;
++            in_formula_state = false;
++        }
++        let starts_placeholder = brace_placeholder[index]
++            && (index == 0 || !brace_placeholder[index - 1]);
++        if starts_placeholder && !in_formula_state {
++            placeholder_formula_active = true;
++        }
+         let is_start_of_segment = index == 0
+             || is_formula_tags
+                 .last()
+@@ -165,6 +223,11 @@
+         if character.char_unicode_cow().as_deref() == Some(" ") {
+             is_formula = in_formula_state;
+         }
++        if placeholder_formula_active && brace_placeholder[index] {
++            // Template placeholder such as {subject}: keep the whole token as
++            // one formula slot instead of splitting braces from its identifier.
++            is_formula = true;
++        }
+         if is_formula != in_formula_state {
+             in_formula_state = is_formula;
+         }
+@@ -591,6 +654,28 @@
+     out
+ }
+ 
++fn strict_iou(a: &BoundingBox, b: &BoundingBox) -> f64 {
++    let left = a.x.max(b.x);
++    let right = a.x2.min(b.x2);
++    let bottom = a.y.max(b.y);
++    let top = a.y2.min(b.y2);
++    if right <= left || top <= bottom {
++        return 0.0;
++    }
++    let intersection = (right - left) * (top - bottom);
++    let area_a = (a.x2 - a.x) * (a.y2 - a.y);
++    let area_b = (b.x2 - b.x) * (b.y2 - b.y);
++    if area_a <= 0.0 || area_b <= 0.0 {
++        return 0.0;
++    }
++    let union = area_a + area_b - intersection;
++    if union <= 0.0 {
++        0.0
++    } else {
++        intersection / union
++    }
++}
++
+ fn merge_formulas(paragraphs: &mut [LocalParagraph]) -> Result<(), StageError> {
+     for p in paragraphs {
+         if *p.source.ocr_state() == babeldoc_ir::ParagraphOcrState::InvisibleMetadataSkip {
+@@ -624,8 +709,7 @@
+                                 || (is_x_axis_adjacent(aa, bb, 2.)
+                                     && calculate_y_iou(aa, bb) > 0.5)))
+                             || (ai.len() == 1 && bi.len() == 1 && ai == bi)
+-                            || lh::calculate_iou_for_boxes(aa, bb)? > 0.8
+-                            || lh::calculate_iou_for_boxes(bb, aa)? > 0.8)
++                            || strict_iou(aa, bb) > 0.8)
+                     {
+                         merged = Some((i, j));
+                         break 'outer;
+--- a/rust/py_bridge/src/translation/ordinary.rs
++++ b/rust/py_bridge/src/translation/ordinary.rs
+@@ -377,7 +377,11 @@
+                 )
+                 .map_err(access)?;
+                 next_id = placeholder.id + 1;
+-                parts.push(InputTextPart::Text(placeholder.token.clone()));
++                let fb = formula.bounding_box;
++                parts.push(InputTextPart::Text {
++                    text: placeholder.token.clone(),
++                    coords: Some((fb.x, fb.y, fb.x2, fb.y2)),
++                });
+                 placeholders.push(stage::InputPlaceholder::Formula(placeholder));
+             }
+             StylesAndFormulasParagraphContent::StyledSourceText { value } => {
+@@ -460,9 +464,15 @@
+                     )
+                     .map_err(access)?;
+                     next_id = placeholder.id + 2;
+-                    parts.push(InputTextPart::Text(placeholder.left.clone()));
++                    parts.push(InputTextPart::Text {
++                        text: placeholder.left.clone(),
++                        coords: None,
++                    });
+                     parts.extend(character_fragments(value.characters()));
+-                    parts.push(InputTextPart::Text(placeholder.right.clone()));
++                    parts.push(InputTextPart::Text {
++                        text: placeholder.right.clone(),
++                        coords: None,
++                    });
+                     placeholders.push(stage::InputPlaceholder::Rich(placeholder));
+                 } else {
+                     parts.extend(character_fragments(value.characters()));
+@@ -921,7 +931,17 @@
+         text: String,
+         coords: Option<(f64, f64, f64, f64)>,
+     },
+-    Text(String),
++    Text {
++        text: String,
++        coords: Option<(f64, f64, f64, f64)>,
++    },
++}
++
++fn input_part_coords(part: &InputTextPart) -> Option<(f64, f64, f64, f64)> {
++    match part {
++        InputTextPart::Character { coords, .. } => *coords,
++        InputTextPart::Text { coords, .. } => *coords,
++    }
+ }
+ 
+ fn character_fragments(characters: &[StylesAndFormulasCharacter]) -> Vec<InputTextPart> {
+@@ -962,21 +982,11 @@
+ fn compose_input_text(parts: &[InputTextPart]) -> String {
+     let mut distances = parts
+         .windows(2)
+-        .filter_map(|pair| match (&pair[0], &pair[1]) {
+-            (
+-                InputTextPart::Character {
+-                    coords: Some((_, _, first_x2, _)),
+-                    ..
+-                },
+-                InputTextPart::Character {
+-                    coords: Some((second_x, _, _, _)),
+-                    ..
+-                },
+-            ) => {
+-                let distance = second_x - first_x2;
+-                (distance > 1.0).then_some(distance)
+-            }
+-            _ => None,
++        .filter_map(|pair| {
++            let (_, _, first_x2, _) = input_part_coords(&pair[0])?;
++            let (second_x, _, _, _) = input_part_coords(&pair[1])?;
++            let distance = second_x - first_x2;
++            (distance > 1.0).then_some(distance)
+         })
+         .collect::<Vec<_>>();
+     distances.sort_by(f64::total_cmp);
+@@ -988,30 +998,29 @@
+     };
+     let mut output = String::new();
+     for (index, part) in parts.iter().enumerate() {
+-        match part {
+-            InputTextPart::Text(text) => output.push_str(text),
+-            InputTextPart::Character { text, coords } => {
+-                output.push_str(&normalize_character_text(text));
+-                if text == " " {
+-                    continue;
+-                }
+-                if let (
+-                    Some((x, y, x2, y2)),
+-                    Some(InputTextPart::Character {
+-                        coords: Some((next_x, next_y, next_x2, next_y2)),
+-                        ..
+-                    }),
+-                ) = (coords, parts.get(index + 1))
+-                {
+-                    let distance = next_x - x2;
+-                    let char_height = (y2 - y).max(next_y2 - next_y);
+-                    let char_width = (x2 - x).max(next_x2 - next_x);
+-                    let newline = *next_y2 < *y || *next_x2 < *x - char_width * 10.0;
+-                    let _ = char_height;
+-                    if distance >= median || newline {
+-                        output.push(' ');
+-                    }
+-                }
++        let (text, coords, is_character) = match part {
++            InputTextPart::Text { text, coords } => (text.as_str(), *coords, false),
++            InputTextPart::Character { text, coords } => (text.as_str(), *coords, true),
++        };
++        if is_character {
++            output.push_str(&normalize_character_text(text));
++            if text == " " {
++                continue;
++            }
++        } else {
++            output.push_str(text);
++        }
++        if let (Some((x, y, x2, y2)), Some((next_x, next_y, next_x2, next_y2))) = (
++            coords,
++            parts.get(index + 1).and_then(input_part_coords),
++        ) {
++            let distance = next_x - x2;
++            let char_height = (y2 - y).max(next_y2 - next_y);
++            let char_width = (x2 - x).max(next_x2 - next_x);
++            let newline = next_y2 < y || next_x2 < x - char_width * 10.0;
++            let _ = char_height;
++            if distance >= median || newline {
++                output.push(' ');
+             }
+         }
+     }
+--- a/rust/parser_core/src/lib.rs
++++ b/rust/parser_core/src/lib.rs
+@@ -1596,7 +1596,13 @@
+                 }
+                 "h" => {
+                     primitive = None;
+-                    path.push(ir::PathOp::ClosePath);
++                    // PDF spec: closepath with no current point has no effect.  Some
++                    // PGF/TikZ figure streams emit a leading `h` before the first
++                    // moveto; keeping it made path[0] a ClosePath and caused the
++                    // whole curve to be dropped by the MoveTo guard below.
++                    if !path.is_empty() {
++                        path.push(ir::PathOp::ClosePath);
++                    }
+                 }
+                 "W" | "W*" => pending = Some(op == "W*"),
+                 "S" | "s" | "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" | "n" => {

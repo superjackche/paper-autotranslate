@@ -1,0 +1,15 @@
+# Copy to deploy/compose/ocr-config.toml and fill in your credentials
+# when running with: docker compose --profile ocr up -d
+
+[server]
+host = "0.0.0.0"
+port = 18197
+state_dir = "/state/ocr"
+
+[paddle]
+token = "REPLACE_WITH_BAIDU_AISTUDIO_TOKEN"
+default_mode = "layout"
+
+[[consumers]]
+name = "paper-auto-v5"
+token = "REPLACE_WITH_OCR_GATEWAY_TOKEN"

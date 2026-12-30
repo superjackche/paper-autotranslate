@@ -1,0 +1,3 @@
+#!/bin/sh
+export PYTHONPATH=/opt/zotero-pdf-layout/v4/engine
+exec /opt/zotero-pdf2zh/venv/bin/python /opt/zotero-pdf-layout/v4/paper_pdf.py --settings /opt/zotero-pdf-layout/v4/settings.json "$@"

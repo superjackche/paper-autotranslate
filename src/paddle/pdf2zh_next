@@ -1,0 +1,2 @@
+#!/bin/sh
+exec /opt/zotero-paddle/venv/bin/python /opt/zotero-paddle/paddle_preprocess.py "$@"

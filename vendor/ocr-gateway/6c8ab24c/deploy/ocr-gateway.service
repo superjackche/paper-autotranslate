@@ -1,0 +1,15 @@
+[Unit]
+Description=Private PaddleOCR asynchronous gateway
+After=network-online.target
+
+[Service]
+Type=exec
+ExecStart=%h/.local/share/ocr-gateway/current/.venv/bin/ocr-gateway --config %h/.config/ocr-gateway/config.toml
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=default.target

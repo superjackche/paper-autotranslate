@@ -1,0 +1,108 @@
+--- a/src/ocr_gateway/paddle.py
++++ b/src/ocr_gateway/paddle.py
+@@ -63,6 +63,7 @@
+ class RemoteStatus:
+     state: Literal["pending", "running", "done", "failed"]
+     jsonl_url: str | None
++    provider_model_evidence: dict[str, object] | None = None
+ 
+ 
+ def is_provider_asset(url: str) -> bool:
+@@ -94,15 +95,46 @@
+         self.disk_reserve = disk_reserve
+ 
+     async def submit(
+-        self, path: Path, media_type: str, mode: Mode, options: dict[str, bool], batch_id: str
+-    ) -> str:
++        self, path: Path, media_type: str, mode: Mode, options: dict[str, bool], batch_id: str,
++        requested_model: str | None = None,
++    ) -> tuple[str, dict[str, object]]:
+         name = "input" + MEDIA_TYPES[media_type][0]
+-        form = {"model": MODELS[mode], "optionalPayload": json.dumps(options), "batchId": batch_id}
++        model = MODELS[mode] if requested_model is None else requested_model
++        form = {"model": model, "optionalPayload": json.dumps(options), "batchId": batch_id}
+         with path.open("rb") as source:
+             data = await self._request(
+                 "POST", "", data=form, files={"file": (name, source, media_type)}
+             )
+-        return require_job_id(data.get("jobId"))
++        return require_job_id(data.get("jobId")), {
++            key: value for key, value in data.items()
++            if key in {"model", "actualModel", "providerModel", "provider_model", "actual_model"}
++            and isinstance(value, (str, int, float)) and not isinstance(value, bool)
++        }
++
++    def _provider_evidence(self, data: dict[str, object]) -> dict[str, object]:
++        evidence = {}
++        for key in ("model", "actualModel", "providerModel", "provider_model", "actual_model"):
++            value = data.get(key)
++            if isinstance(value, (str, int, float)) and not isinstance(value, bool):
++                evidence[key] = value
++        return evidence
++
++    @staticmethod
++    def _jsonl_evidence(path: Path) -> dict[str, object]:
++        evidence = {}
++        with path.open(encoding="utf-8") as stream:
++            for line in stream:
++                if not line.strip():
++                    continue
++                row = json.loads(line)
++                for container in (row, row.get("result", {}), row.get("dataInfo", {})):
++                    if not isinstance(container, dict):
++                        continue
++                    for key in ("model", "actualModel", "providerModel", "provider_model", "actual_model"):
++                        value = container.get(key)
++                        if isinstance(value, (str, int, float)) and not isinstance(value, bool):
++                            evidence.setdefault(key, value)
++        return evidence
+ 
+     async def find_batch(self, batch_id: str) -> list[str]:
+         data = await self._request("GET", f"/batch/{batch_id}")
+@@ -120,7 +152,10 @@
+         jsonl_url = result.get("jsonUrl") if isinstance(result, dict) else None
+         if state == "done" and not isinstance(jsonl_url, str):
+             raise PaddleError("provider_result_missing", "retry")
+-        return RemoteStatus(state, jsonl_url if isinstance(jsonl_url, str) else None)
++        return RemoteStatus(
++            state, jsonl_url if isinstance(jsonl_url, str) else None,
++            self._provider_evidence(data),
++        )
+ 
+     async def _request(
+         self,
+@@ -153,6 +188,14 @@
+         if status == 429:
+             raise PaddleError("provider_rate_limited", "retry", retry_after)
+         if status in {400, 413, 415, 422} and method == "POST":
++            text = json.dumps(payload, ensure_ascii=False).casefold()
++            model_rejected = any(marker in text for marker in (
++                "model rejected", "rejected model", "invalid model", "unsupported model",
++                "unknown model", "model not support", "model not found",
++                "model not allowed", "unauthorized model",
++            ))
++            if model_rejected:
++                raise PaddleError("provider_model_rejected")
+             raise PaddleError("provider_input_rejected")
+         if status == 404 and method == "GET":
+             raise PaddleError("provider_job_missing", "retry")
+@@ -169,8 +212,9 @@
+         assets: bool,
+         directory: Path,
+         job_path: str,
+-    ) -> list[Page]:
++    ) -> tuple[list[Page], dict[str, object]]:
+         await self._download(url, directory / "result.jsonl", 256 * MIB)
++        evidence = self._jsonl_evidence(directory / "result.jsonl")
+         items = list(read_pages(directory / "result.jsonl", mode, len(numbers)))
+         pages = []
+         for number, (structured, markdown, images, width, height) in zip(
+@@ -223,7 +267,7 @@
+                 )
+             except ValidationError:
+                 raise PaddleError("provider_result_invalid") from None
+-        return pages
++        return pages, evidence
+ 
+     async def _download(self, url: str, path: Path, limit: int) -> tuple[str, int, str]:
+         if not is_provider_asset(url):

@@ -1,0 +1,18 @@
+--- a/src/ocr_gateway/models.py
++++ b/src/ocr_gateway/models.py
+@@ -38,6 +38,7 @@
+     status: JobState
+     mode: Mode
+     model: str
++    provider_model_evidence: dict[str, JsonValue] | None = None
+     source: Source
+     pages_total: int | None
+     pages_done: int
+@@ -68,6 +69,7 @@
+     job_id: str
+     mode: Mode
+     model: str
++    provider_model_evidence: dict[str, JsonValue] | None = None
+     source: Source
+     pages: list[Page]
+     markdown_path: str

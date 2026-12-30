@@ -1,0 +1,140 @@
+{
+  "schema": 1,
+  "observed_at": "2026-10-31T14:38:54.568473+00:00",
+  "description": "Read-only content provenance of the existing PDF2zh addon HTTP server. This is an external runtime dependency, not a self-authored server or a claim of pristine upstream source.",
+  "deployed_root": "/opt/zotero-pdf2zh/server",
+  "engine": {
+    "package": "pdf2zh-next",
+    "version": "2.9.0",
+    "python": "3.12",
+    "lock_file": "environments/pdf2zh-linux-py312.lock",
+    "lock_sha256": "21d96db28ef2629cda3a7d77fcd0eed8413f4d5bf9b408f4ff59f48cad4b7175"
+  },
+  "reported_addon_release": {
+    "version": "4.1.7",
+    "basis": "Existing pre-migration private deployment documentation; this identifies the reported addon release, not a verified Git origin for every Python file."
+  },
+  "upstream_git": {
+    "revision": null,
+    "origin": null,
+    "inspection_exit_codes": {
+      "head": 128,
+      "origin": 1
+    },
+    "limitation": "The deployed tree exposes no verified Git revision or origin. The observed code tree is pinned by content; it is not independently mapped to a pristine upstream commit."
+  },
+  "python_tree": {
+    "files": [
+      {
+        "path": "manage_packages.py",
+        "bytes": 4805,
+        "sha256": "fadae9c7859377fa08f977339fa5de04c42503e843b3fceb1ff2b12fb0ea01a4"
+      },
+      {
+        "path": "server.py",
+        "bytes": 65558,
+        "sha256": "07e30b18912abe9d78d4993542ee9b5f277fd4f2f35d55d056bbabd8327ebfee"
+      },
+      {
+        "path": "tests/test_download_filename_routing.py",
+        "bytes": 1068,
+        "sha256": "047451abc10b944e82c857ed8f9c0961f5e8aa93beba37a2294baa9a1a952623"
+      },
+      {
+        "path": "tests/test_managed_environment_isolation.py",
+        "bytes": 8572,
+        "sha256": "7c293c404e8a3dff8bba11e042661e68a5e5af245461868e71af3cbb6409fce0"
+      },
+      {
+        "path": "tests/test_openai_config_compat.py",
+        "bytes": 2962,
+        "sha256": "8db5bb0580a7291e5e9b0d9e28faf93b79e1abe53b73383c7e86cdf7dcb9625a"
+      },
+      {
+        "path": "update_packages.py",
+        "bytes": 2392,
+        "sha256": "7605961b537d7b3a1583d8669f0f0ab555a64525e1362d0848c5354d82ecf397"
+      },
+      {
+        "path": "utils/auto_update.py",
+        "bytes": 20109,
+        "sha256": "92b807722680ee15a7072dd23241e92686da3f8a4dc56cd81d856873b7ac6abd"
+      },
+      {
+        "path": "utils/config.py",
+        "bytes": 18948,
+        "sha256": "d6d217f5fa25bc12053c9110d87d725af1a7e3addbad8e3098f148fe8461500b"
+      },
+      {
+        "path": "utils/config_map.py",
+        "bytes": 6746,
+        "sha256": "d21ac474171f0a043f34df02fc42823de35708c58ac768d345debe7f2c9aa695"
+      },
+      {
+        "path": "utils/config_migration.py",
+        "bytes": 6322,
+        "sha256": "97235e727b40037b6033f89cdcb53e7dd9d714856e30578a0883dbcec33dc34e"
+      },
+      {
+        "path": "utils/cropper.py",
+        "bytes": 13661,
+        "sha256": "3678879c2896407fc0ae15302037c35cfc74a368350021adf6639e8bc77ed725"
+      },
+      {
+        "path": "utils/deepseek_thinking.py",
+        "bytes": 13616,
+        "sha256": "85dd90dec532ed7bc58b985b6ca8e94b5641bf95646ff80d2e8e422e64e9308b"
+      },
+      {
+        "path": "utils/environment_lifecycle.py",
+        "bytes": 33301,
+        "sha256": "0c5595f5dd3390d5f6cf2b52bc0ae2de2a46cf32336e4242a68d5dbdddefad78"
+      },
+      {
+        "path": "utils/execute.py",
+        "bytes": 24848,
+        "sha256": "41537bfc5eb078c4d47f193990d47180e698c34aa5b36a2a39dac8ff84ad624e"
+      },
+      {
+        "path": "utils/execute2.py",
+        "bytes": 18374,
+        "sha256": "635709b23a4257704737d44d7219f9bba670f7bdc74e4d525eacd664700af35d"
+      },
+      {
+        "path": "utils/execute3.py",
+        "bytes": 7217,
+        "sha256": "4b0226987b568004a3ee57ffd2880c1e7b46340a00ffdc5f18c4d6507f00b295"
+      },
+      {
+        "path": "utils/package_network.py",
+        "bytes": 8173,
+        "sha256": "60ecb3714d54f1ca3b33e2271f9ae0661fe3098345fe1372ab3ef645f88ccae4"
+      },
+      {
+        "path": "utils/record.py",
+        "bytes": 1549,
+        "sha256": "98511ee85791ab6f5f3695c61b47d16cc574c10c101a55f04d89328f24b69e2c"
+      },
+      {
+        "path": "utils/task_manager.py",
+        "bytes": 5202,
+        "sha256": "c5c3b61431231d6118a8afd37153e6ff6e0f705ca5090014db2dc609af20e5b2"
+      },
+      {
+        "path": "utils/venv.py",
+        "bytes": 18316,
+        "sha256": "7267924214f89865c8524a0ca918bb26daebf589bd7192970e95cbeccdbb1e32"
+      }
+    ],
+    "file_count": 20,
+    "sha256": "238cdb2f938d4486f9aa3029cb4efabe381058896305473501593a81e12a4615",
+    "digest_scheme": "SHA256 over UTF-8 concatenation of sorted relative path + NUL + file SHA256 + LF"
+  },
+  "source_byte_preservation": "Original Python files remain in the owner-private migration evidence outside this repository; no source or copyright notices are rewritten here. The inventory is not claimed to include all upstream resources or private runtime configuration.",
+  "verified_engineering_release": {
+    "source_commit": "87e60437d652d8446aa7e51522ca0880a796b1e7",
+    "tag": "migration-20261031",
+    "target_regressions": 48,
+    "dependency_files_replaced": false
+  }
+}

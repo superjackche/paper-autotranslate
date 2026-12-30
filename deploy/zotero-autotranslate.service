@@ -1,0 +1,24 @@
+[Unit]
+Description=Zotero persistent paper translation queue
+After=network-online.target zotero-index-translate.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=zotero-translate
+Group=zotero-translate
+WorkingDirectory=/var/lib/zotero-autotranslate
+ExecStart=/opt/zotero-pdf2zh/venv/bin/python /opt/zotero-autotranslate/service.py /etc/zotero-translation/autotranslate.json
+LoadCredential=library.json:/etc/zotero-translation/autotranslate-secrets.json
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=100
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/zotero-autotranslate
+MemoryMax=768M
+
+[Install]
+WantedBy=multi-user.target

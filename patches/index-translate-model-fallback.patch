@@ -1,0 +1,367 @@
+--- a/call_api.py
++++ b/call_api.py
+@@ -38,6 +38,7 @@
+ import base64
+ import http.server
+ import json
++import math
+ import mimetypes
+ import os
+ import sys
+@@ -288,6 +289,43 @@
+         sys.exit(1)
+ 
+ 
++def completion_model(body):
++    try:
++        value = json.loads(body)
++    except (TypeError, ValueError):
++        return None
++    model = value.get("model") if isinstance(value, dict) else None
++    return model if isinstance(model, str) and model else None
++
++
++def track_stream_model(chunks, response):
++    pending = b""
++
++    def observe(line):
++        line = line.strip()
++        if not line.startswith(b"data:"):
++            return
++        data = line[5:].strip()
++        if data == b"[DONE]":
++            return
++        try:
++            value = json.loads(data)
++        except (TypeError, ValueError):
++            return
++        model = value.get("model") if isinstance(value, dict) else None
++        if isinstance(model, str) and model:
++            response["model"] = model
++
++    for chunk in chunks:
++        pending += chunk
++        while b"\n" in pending:
++            line, pending = pending.split(b"\n", 1)
++            observe(line)
++        yield chunk
++    if pending.strip():
++        observe(pending)
++
++
+ def run_proxy_server(port: int = 8080, api_base: str = DEFAULT_API_BASE, host: str = "127.0.0.1"):
+     """Run lightweight OpenAI-compatible local proxy server for browser extensions like Immersive Translate.
+ 
+@@ -297,6 +335,14 @@
+     """
+ 
+     import httpx
++    from admission import AdmissionGate
++    from model_fallback import RETRYABLE_STATUSES, ModelRouter, requires_vision, retry_after_seconds
++    gate = AdmissionGate(
++        int(os.environ['INDEX_TRANSLATE_MAX_INFLIGHT']),
++        int(os.environ['INDEX_TRANSLATE_MIN_INFLIGHT']),
++        float(os.environ['INDEX_TRANSLATE_QPS']),
++        float(os.environ['INDEX_TRANSLATE_BACKOFF_SECONDS']),
++        int(os.environ['INDEX_TRANSLATE_RECOVERY_SUCCESSES']))
+     upstream = httpx.Client(
+         http2=True, timeout=120,
+         limits=httpx.Limits(
+@@ -304,6 +350,22 @@
+             max_keepalive_connections=int(os.environ['INDEX_TRANSLATE_MAX_CONNECTIONS']),
+             keepalive_expiry=float(os.environ['INDEX_TRANSLATE_KEEPALIVE_SECONDS'])))
+ 
++    from openai import OpenAI
++    from stream_completion import collect_completion
++    stream_transport = httpx.Client(
++        http2=os.environ['INDEX_TRANSLATE_STREAM_HTTP2'] == '1', timeout=120,
++        limits=httpx.Limits(max_connections=int(os.environ['INDEX_TRANSLATE_MAX_CONNECTIONS']),
++                           max_keepalive_connections=int(os.environ['INDEX_TRANSLATE_MAX_CONNECTIONS']),
++                           keepalive_expiry=float(os.environ['INDEX_TRANSLATE_KEEPALIVE_SECONDS'])))
++    sdk = OpenAI(base_url=api_base, api_key="index", http_client=stream_transport,
++                 max_retries=0, default_headers={"User-Agent":"Index-Translate-Client/1.0"})
++    router = ModelRouter(
++        api_base, stream_transport,
++        refresh_seconds=float(os.environ.get('INDEX_TRANSLATE_MODEL_REFRESH_SECONDS', '300')),
++        backoff_seconds=float(os.environ.get('INDEX_TRANSLATE_MODEL_BACKOFF_SECONDS', '60')),
++        max_backoff_seconds=float(os.environ.get('INDEX_TRANSLATE_MODEL_MAX_BACKOFF_SECONDS', '900')))
++    router.start()
++
+     class ProxyHandler(http.server.BaseHTTPRequestHandler):
+         def log_message(self, format, *args):
+             sys.stderr.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {args[0]} {args[1]}\n")
+@@ -317,21 +379,23 @@
+             self.end_headers()
+ 
+         def do_GET(self):
+-            if self.path in ("/v1/models", "/models"):
+-                body = json.dumps({
+-                    "object": "list",
+-                    "data": [
+-                        {"id": "Index-Translate-35B-A3B", "object": "model"},
+-                        {"id": "Index-Translate-2B", "object": "model"},
+-                        {"id": "Index-Translate-9B", "object": "model"},
+-                    ],
+-                }).encode("utf-8")
++            if self.path == "/admission":
++                body = json.dumps({**gate.snapshot(), "models": router.snapshot()}).encode()
+                 self.send_response(200)
+                 self.send_header("Content-Type", "application/json")
+-                self.send_header("Access-Control-Allow-Origin", "*")
+                 self.send_header("Content-Length", str(len(body)))
+                 self.end_headers()
+                 self.wfile.write(body)
++                return
++            if self.path in ("/v1/models", "/models"):
++                models = router.models()
++                body = json.dumps(router.snapshot()).encode() if models is None else json.dumps(
++                    {"object": "list", "data": models}).encode("utf-8")
++                self.send_response(503 if models is None else 200)
++                self.send_header("Content-Type", "application/json")
++                self.send_header("Content-Length", str(len(body)))
++                self.end_headers()
++                self.wfile.write(body)
+             else:
+                 self.send_response(200)
+                 self.send_header("Access-Control-Allow-Origin", "*")
+@@ -339,6 +403,63 @@
+                 self.end_headers()
+                 self.wfile.write(b"Index-Translate Proxy Ready\n")
+ 
++        def _attempt(self, upstream_path, upstream_url, payload, model, original_body, can_fallback, response):
++            final_body = None
++            request_body = json.dumps({**payload, 'model': model}).encode("utf-8") if can_fallback else original_body
++            if os.environ['INDEX_TRANSLATE_STREAM_UPSTREAM'] == '1' and upstream_path == '/chat/completions' and isinstance(payload, dict) and not payload.get('stream'):
++                status, complete, retry_after = collect_completion(sdk, {**payload, 'model': model})
++                final_body = complete
++                if status == 200:
++                    response["model"] = completion_model(complete)
++                    response["started"] = True
++                    self.send_response(status)
++                    self.send_header("Content-Type", "application/json")
++                    self.send_header("Content-Length", str(len(complete)))
++                    self.send_header("Access-Control-Allow-Origin", "*")
++                    self.end_headers()
++                    self.wfile.write(complete)
++                    return status, True, retry_after, None
++                return status, False, retry_after, final_body
++            with upstream.stream('POST', upstream_url, content=request_body, headers={
++                    'Content-Type': 'application/json',
++                    'User-Agent': 'Index-Translate-Client/1.0'}) as resp:
++                status, retry_after = resp.status_code, resp.headers.get('Retry-After')
++                if status not in RETRYABLE_STATUSES:
++                    sys.stderr.write(f'Upstream {resp.http_version} model={model} status={status}\n')
++                    response["started"] = True
++                    self.close_connection = True
++                    self.send_response(status)
++                    self.send_header("Access-Control-Allow-Origin", "*")
++                    for k, v in resp.headers.items():
++                        if k.lower() in ("content-type", "cache-control", "retry-after"):
++                            self.send_header(k, v)
++                    self.send_header("Connection", "close")
++                    self.end_headers()
++                    if isinstance(payload, dict) and payload.get('stream'):
++                        for chunk in track_stream_model(resp.iter_bytes(), response):
++                            self.wfile.write(chunk)
++                            self.wfile.flush()
++                    else:
++                        body = resp.read()
++                        final_body = body
++                        response["model"] = completion_model(body)
++                        self.wfile.write(body)
++                        self.wfile.flush()
++                    return status, True, retry_after, final_body
++                body = resp.read()
++                final_body = body
++                if status == 429 and retry_after:
++                    response["started"] = True
++                    self.send_response(status)
++                    self.send_header("Content-Type", "application/json")
++                    self.send_header("Content-Length", str(len(body)))
++                    self.send_header("Access-Control-Allow-Origin", "*")
++                    self.send_header("Retry-After", retry_after)
++                    self.end_headers()
++                    self.wfile.write(body)
++                    return status, True, retry_after, None
++            return status, False, retry_after, final_body
++
+         def do_POST(self):
+             if not (self.path.endswith("/chat/completions") or self.path.endswith("/completions") or self.path.endswith("/responses")):
+                 self.send_response(404)
+@@ -349,6 +470,7 @@
+             body = self.rfile.read(content_length)
+ 
+             # Ensure enable_thinking=False is sent by default to prevent CoT reasoning from replacing translation text
++            payload = None
+             try:
+                 payload = json.loads(body.decode("utf-8"))
+                 if "chat_template_kwargs" not in payload or not isinstance(payload.get("chat_template_kwargs"), dict):
+@@ -357,9 +479,9 @@
+                     payload["chat_template_kwargs"]["enable_thinking"] = False
+                 if "temperature" not in payload or payload.get("temperature") is None:
+                     payload["temperature"] = 0.0
+-                body = json.dumps(payload).encode("utf-8")
+-            except Exception:
+-                pass
++            except (ValueError, TypeError, AttributeError):
++                payload = None
++            original_body = json.dumps(payload).encode("utf-8") if payload is not None else body
+ 
+             # Forward to the same endpoint that was requested: a client posting to
+             # /v1/completions must not be silently rewritten to /chat/completions.
+@@ -373,41 +495,113 @@
+                 upstream_path = "/chat/completions"
+             upstream_url = f"{api_base.rstrip('/')}{upstream_path}"
+             response_started = False
++            response = {"started": False}
++            waited = gate.enter()
++            started = time.monotonic()
++            status, retry_after = 502, None
++            final_body = None
++            failure_type = None
++            attempts = []
++            upstream_attempted = False
++            reserved_model = None
++            requested_model = payload.get('model', DEFAULT_MODEL) if isinstance(payload, dict) else None
++            require_vision = requires_vision(payload)
++            can_fallback = isinstance(requested_model, str) and bool(requested_model) and upstream_path == '/chat/completions'
++            models, _ = router.attempt_order(requested_model, require_vision) if can_fallback else ([requested_model], None)
++            if not models:
++                models = [requested_model]
+             try:
+-                with upstream.stream('POST', upstream_url, content=body, headers={
+-                        'Content-Type': 'application/json',
+-                        'User-Agent': 'Index-Translate-Client/1.0'}) as resp:
+-                    # Reserve the response before writing headers: a partial
+-                    # header write must never be followed by a second status.
+-                    sys.stderr.write(f'Upstream {resp.http_version} status={resp.status_code}\n')
+-                    response_started = True
+-                    self.close_connection = True
+-                    self.send_response(resp.status_code)
+-                    self.send_header("Access-Control-Allow-Origin", "*")
+-                    for k, v in resp.headers.items():
+-                        if k.lower() in ("content-type", "cache-control", "content-encoding", "retry-after"):
+-                            self.send_header(k, v)
+-                    self.send_header("Connection", "close")
+-                    self.end_headers()
+-
+-                    for chunk in resp.iter_raw():
+-                        self.wfile.write(chunk)
+-                        self.wfile.flush()
+-            except Exception as e:
+-                self.close_connection = True
++                for model in models:
++                    if not router.reserve_probe(model):
++                        continue
++                    reserved_model = model
++                    upstream_attempted = True
++                    try:
++                        status, attempt_started, retry_after, final_body = self._attempt(
++                            upstream_path, upstream_url, payload, model, original_body, can_fallback, response)
++                        response_started = attempt_started or response["started"]
++                    except (BrokenPipeError, ConnectionResetError):
++                        raise
++                    except Exception as exc:
++                        status, retry_after, final_body = 502, None, json.dumps({"error": str(exc)}).encode()
++                        response_started = response["started"]
++                        failure_type = type(exc).__name__ + (":" + type(exc).__cause__.__name__ if exc.__cause__ else "")
++                    attempts.append({"model": model, "status": status})
++                    if status == 200:
++                        actual_model = response.get("model")
++                        if actual_model == model:
++                            router.record_success(model)
++                        elif actual_model:
++                            router.record_failure(model)
++                            router.record_success(actual_model)
++                            sys.stderr.write(json.dumps({"event": "model_mismatch", "requested": model,
++                                                         "actual": actual_model}) + "\n")
++                        else:
++                            router.record_failure(model)
++                            sys.stderr.write(json.dumps({"event": "model_unobserved", "requested": model}) + "\n")
++                        reserved_model = None
++                        break
++                    if status == 429 and can_fallback:
++                        router.record_failure(model, retry_after)
++                        reserved_model = None
++                        break
++                    if not can_fallback or response_started or status not in RETRYABLE_STATUSES:
++                        router.release_probe(model)
++                        reserved_model = None
++                        break
++                    delay = router.record_failure(model, retry_after)
++                    reserved_model = None
++                    sys.stderr.write(json.dumps({"event": "model_fallback", "model": model,
++                                                 "status": status, "cooldown_seconds": delay}) + "\n")
++                else:
++                    if not attempts:
++                        status = 503
++                        final_body = b'{"error":"No fallback model available"}'
++                        attempts.append({"model": requested_model, "status": 503})
++                        sys.stderr.write(json.dumps({"event": "model_unavailable", "model": requested_model}) + "\n")
+                 if response_started:
+-                    # Closing leaves the stream incomplete; never invent DONE.
++                    if reserved_model is not None:
++                        router.release_probe(reserved_model)
+                     return
+-                try:
+-                    self.send_response(502)
+-                    self.send_header("Access-Control-Allow-Origin", "*")
+-                    self.send_header("Content-Type", "application/json")
+-                    self.send_header("Connection", "close")
+-                    self.end_headers()
+-                    self.wfile.write(json.dumps({"error": str(e)}).encode("utf-8"))
+-                except OSError:
+-                    # The downstream may have disconnected during error output.
+-                    self.close_connection = True
++                error = final_body or b'{"error":"All fallback models failed"}'
++                response["started"] = True
++                self.send_response(status)
++                self.send_header("Content-Type", "application/json")
++                self.send_header("Content-Length", str(len(error)))
++                if retry_after:
++                    retry_seconds = retry_after_seconds(retry_after)
++                    if retry_seconds is not None:
++                        self.send_header("Retry-After", str(max(1, math.ceil(retry_seconds))))
++                self.end_headers()
++                self.wfile.write(error)
++            except (BrokenPipeError, ConnectionResetError):
++                status = 499
++                if reserved_model is not None:
++                    router.release_probe(reserved_model)
++                self.close_connection = True
++            except Exception as e:
++                if reserved_model is not None:
++                    router.release_probe(reserved_model)
++                failure_type = type(e).__name__ + (":" + type(e.__cause__).__name__ if e.__cause__ else "")
++                status = 499 if isinstance(e, (BrokenPipeError, ConnectionResetError)) else 502
++                self.close_connection = True
++                if not response["started"]:
++                    try:
++                        response["started"] = True
++                        self.send_response(status)
++                        self.send_header("Access-Control-Allow-Origin", "*")
++                        self.send_header("Content-Type", "application/json")
++                        self.send_header("Connection", "close")
++                        self.end_headers()
++                        self.wfile.write(json.dumps({"error": str(e)}).encode("utf-8"))
++                    except OSError:
++                        self.close_connection = True
++            finally:
++                elapsed = time.monotonic() - started
++                gate.leave(status if upstream_attempted else None, retry_after, elapsed)
++                sys.stderr.write(json.dumps({"admission_wait_ms": round(waited * 1000),
++                    "upstream_ms": round(elapsed * 1000), "status": status, "error_type": failure_type,
++                    "attempts": attempts, "model": requested_model, "limit": gate.snapshot()["limit"]}) + "\n")
+ 
+     server = http.server.ThreadingHTTPServer((host, port), ProxyHandler)
+     # 0.0.0.0 / :: are wildcard binds; show a URL that actually works locally.
+@@ -428,7 +622,9 @@
+         print("\nStopping proxy...")
+     finally:
+         server.server_close()
++        router.stop()
+         upstream.close()
++        sdk.close()
+ 
+ 
+ def main():

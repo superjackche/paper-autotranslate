@@ -1,0 +1,4 @@
+{
+  "default_backend": "https://translation.example.ts.net:8451",
+  "update_url": "https://translation.example.ts.net:8451/updates.json"
+}

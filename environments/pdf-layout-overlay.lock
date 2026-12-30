@@ -1,0 +1,3 @@
+# Install with --no-deps --target into the versioned layout runtime.
+# Reuses the pinned pdf2zh-linux-py312.lock environment; does not upgrade it in place.
+babeldoc==0.6.4

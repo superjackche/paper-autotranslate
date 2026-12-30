@@ -1,0 +1,16 @@
+--- a/src/ocr_gateway/cli.py
++++ b/src/ocr_gateway/cli.py
+@@ -14,11 +14,12 @@
+     parser = argparse.ArgumentParser(description=__doc__)
+     parser.add_argument("--config", type=Path, required=True)
+     parser.add_argument("--port", type=int, default=18197)
++    parser.add_argument("--host", default="127.0.0.1")
+     args = parser.parse_args()
+     os.umask(0o077)
+     uvicorn.run(
+         create_app(load_settings(args.config)),
+-        host="127.0.0.1",
++        host=args.host,
+         port=args.port,
+         access_log=False,
+         proxy_headers=False,

@@ -1,0 +1,11 @@
+source,target,tgt_lng
+token,token,zh-CN
+tokens,tokens,zh-CN
+token generation,token 生成,zh-CN
+token generation latency,token 生成延迟,zh-CN
+token throughput,token 吞吐量,zh-CN
+inter-token latency,token 间延迟,zh-CN
+cloud token generation cost,云端token 生成成本,zh-CN
+context window,上下文窗口,zh-CN
+KV cache,KV 缓存,zh-CN
+open-weight models,开放权重模型,zh-CN

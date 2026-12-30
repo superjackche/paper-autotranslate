@@ -1,0 +1,340 @@
+{
+  "schema_version": "1.0",
+  "upstream_url": "https://github.com/superjackche/paper-autotranslate",
+  "upstream_ref": "6c8ab24c2a5d245c48a7ac2a487758a8fab9be6d",
+  "upstream_commit": "6c8ab24c2a5d245c48a7ac2a487758a8fab9be6d",
+  "license": "See upstream repository",
+  "source": "git archive exact commit; no .git, PDFs, models, fonts, datasets or caches",
+  "patches": [
+    "v5/src__ocr_gateway__cli.py.patch",
+    "v5/src__ocr_gateway__config.py.patch",
+    "v5/src__ocr_gateway__models.py.patch",
+    "v5/src__ocr_gateway__paddle.py.patch",
+    "v5/src__ocr_gateway__server.py.patch",
+    "v5/src__ocr_gateway__store.py.patch",
+    "v5/src__ocr_gateway__worker.py.patch",
+    "v5/tests__test_gateway.py.patch"
+  ],
+  "files": [
+    {
+      "path": ".gitignore",
+      "sha256": "05d070f6f8ea45883629b5ac3b3ac566934a3f0d1710750d9ca943f552fce2ec",
+      "bytes": 99
+    },
+    {
+      "path": ".python-version",
+      "sha256": "7b55f8e67b5623c4bef3fa691288da9437d79d3aba156de48d481db32ac7d16d",
+      "bytes": 5
+    },
+    {
+      "path": "AGENTS.md",
+      "sha256": "06d081467c349e7f4aca1642af7d7d44059a8b73297a717fa8914dc3acc688fe",
+      "bytes": 85
+    },
+    {
+      "path": "README.md",
+      "sha256": "14066e5fbd893d54cdd1f1a2be5d7cb6d1c91b1f451d96dcc9be6de87ee60ade",
+      "bytes": 2741
+    },
+    {
+      "path": "deploy/config.example.toml",
+      "sha256": "db6db538c54b3b3df46c80c8f14e7601384f2042c803588c5db3f4dbe8b79953",
+      "bytes": 760
+    },
+    {
+      "path": "deploy/ocr-gateway.service",
+      "sha256": "cf877422b77ca757969e502d94f27b066ba37f2c729fa7bc58d8f805aa5f1662",
+      "bytes": 333
+    },
+    {
+      "path": "docs/audits/agent-text-ablation-20261204/inventory.md",
+      "sha256": "0c0a0b0db0261019ee505807701f9004f6bf4cee4847592f84b2a7d73a183e26",
+      "bytes": 13619
+    },
+    {
+      "path": "docs/audits/agent-text-ablation-20261204/preregistration.md",
+      "sha256": "2815a415a4faed0c44dc8fbb32dd2fe66865020651700be6c0057e40ede8d605",
+      "bytes": 9285
+    },
+    {
+      "path": "docs/audits/agent-text-ablation-20261204/report.md",
+      "sha256": "b04905d01b019af00054091607f2123f9ad0e1ff89e5c1d2565ff16a5c222d60",
+      "bytes": 15005
+    },
+    {
+      "path": "docs/integrations.md",
+      "sha256": "477f446838bce5e44220f11abdc78050d706ce34b598101c3bb99522880edfab",
+      "bytes": 4413
+    },
+    {
+      "path": "docs/operations.md",
+      "sha256": "f9d1834e0c44ff2ec54249536186ccd651546caa351cf8ef74dfff89aa3be47a",
+      "bytes": 3244
+    },
+    {
+      "path": "pyproject.toml",
+      "sha256": "0c518724edb718634405875c9051045ccaf478b6d0c1d1258973b99c2dc57f79",
+      "bytes": 765
+    },
+    {
+      "path": "src/ocr_gateway/__init__.py",
+      "sha256": "ac25abf4c1ab3aa6a805f9dc6ed4e8232469fc1082667a7f305247c7900a111a",
+      "bytes": 38
+    },
+    {
+      "path": "src/ocr_gateway/agenttools.py",
+      "sha256": "98a7c8aca05a9cf7be4b741d28ab12134761f24b465dd458e1fc60884ea93286",
+      "bytes": 2906
+    },
+    {
+      "path": "src/ocr_gateway/cli.py",
+      "sha256": "1a8d2823bba84ff28e2819fe0e6de83e0de8ba665bc209bf3118257559f11e46",
+      "bytes": 683
+    },
+    {
+      "path": "src/ocr_gateway/client.py",
+      "sha256": "03f6c8125834f370e59e7dbdadeb4dcdcc66e66a0c0e933d65b8a28c6f9ed83c",
+      "bytes": 11250
+    },
+    {
+      "path": "src/ocr_gateway/config.py",
+      "sha256": "680a8e64077bba98f0f730c32cb72cdcc77c338b0cb0c1b9597c8392b487d003",
+      "bytes": 4496
+    },
+    {
+      "path": "src/ocr_gateway/documents.py",
+      "sha256": "36e966c2cccbe34a3e94c0941ea398cb24e13b614d20f67e7558ad249dbcf613",
+      "bytes": 6455
+    },
+    {
+      "path": "src/ocr_gateway/integrations.py",
+      "sha256": "d94aea42d771fe741285f54fcdeab87f3ab5aa8f513742d40f17b628f1a588ea",
+      "bytes": 4624
+    },
+    {
+      "path": "src/ocr_gateway/models.py",
+      "sha256": "2a15f2c71a4d56dd9ad774bcc985b6eaa2accac5f81e028a543c4ed7b15ac274",
+      "bytes": 2355
+    },
+    {
+      "path": "src/ocr_gateway/paddle.py",
+      "sha256": "9058636e44aeec4a48cb671e8e87701948900e8808194b99ab499a93f85dbce8",
+      "bytes": 15662
+    },
+    {
+      "path": "src/ocr_gateway/server.py",
+      "sha256": "e1c8dcf8de0721fb066f826dbc6da22cdeeff9eca01e28664026b965f42c9913",
+      "bytes": 13375
+    },
+    {
+      "path": "src/ocr_gateway/store.py",
+      "sha256": "b7818762b8a2978ed7c25be456251a83a15dced27cf12693da20c3091e52d80f",
+      "bytes": 13874
+    },
+    {
+      "path": "src/ocr_gateway/worker.py",
+      "sha256": "74ed12614c9413ad512b8e2f367c8257447feba96a30840a5ca23190a98764f2",
+      "bytes": 15505
+    },
+    {
+      "path": "tests/test_cli.py",
+      "sha256": "ef1cf7e55eab5dcb106203eea72f2a3096a08cecd53d226c7fab3e37799d4f08",
+      "bytes": 1031
+    },
+    {
+      "path": "tests/test_gateway.py",
+      "sha256": "8dc4216e3753ea2e320d76ace5c557c16d70877c0c8eff0076093a1fc275c078",
+      "bytes": 21665
+    },
+    {
+      "path": "tests/test_repo_hygiene.py",
+      "sha256": "53d09a6d474dcd3770c99a4738eee9acd0bf29e8f28b739e5e6277e29eef6291",
+      "bytes": 2026
+    },
+    {
+      "path": "tools/check_repo_hygiene.py",
+      "sha256": "5d2d6d803b544a83f7b8b6f502d05c204c6ab22f971403537cdfcf10770efb3f",
+      "bytes": 2650
+    },
+    {
+      "path": "v5/src__ocr_gateway__cli.py.patch",
+      "sha256": "e1a21898c5f426be393bc209edb2f934e4d7708e81983570969940b8d30a38bd",
+      "bytes": 570
+    },
+    {
+      "path": "v5/src__ocr_gateway__config.py.patch",
+      "sha256": "64579aec0605421f4de67c71b511a112d79b28e7b64205fbb571e9b2924ba1b6",
+      "bytes": 1394
+    },
+    {
+      "path": "v5/src__ocr_gateway__models.py.patch",
+      "sha256": "14ad24bccbba6fef47c0c98925c00076cf2dfd25bffb3d656544dcebbcbd958c",
+      "bytes": 470
+    },
+    {
+      "path": "v5/src__ocr_gateway__paddle.py.patch",
+      "sha256": "88fd41876b2873419d74e58647f4cbfca5531511f1e7e82f396c8078b980a666",
+      "bytes": 5043
+    },
+    {
+      "path": "v5/src__ocr_gateway__server.py.patch",
+      "sha256": "e4e44caf8d70925159da2cf1a22885ff16a1cfcfc57dfad8f4e5c836c739f533",
+      "bytes": 1821
+    },
+    {
+      "path": "v5/src__ocr_gateway__store.py.patch",
+      "sha256": "2ab3c02875ece8e843484915a5dd3b4919617293ff05d1d9a2543c21a0df2b50",
+      "bytes": 4293
+    },
+    {
+      "path": "v5/src__ocr_gateway__worker.py.patch",
+      "sha256": "5bda694a895346f2f8c8ea5394c32d409519da2b7226a000e80bf78ea36a2ad5",
+      "bytes": 5452
+    },
+    {
+      "path": "v5/tests__test_gateway.py.patch",
+      "sha256": "b2bf304f7f0142a0f159ffe924b1fd5c9a6bdb9983e2a673ae31d30c1a697134",
+      "bytes": 3378
+    }
+  ],
+  "upstream_files": [
+    {
+      "path": ".gitignore",
+      "sha256": "05d070f6f8ea45883629b5ac3b3ac566934a3f0d1710750d9ca943f552fce2ec",
+      "bytes": 99
+    },
+    {
+      "path": ".python-version",
+      "sha256": "7b55f8e67b5623c4bef3fa691288da9437d79d3aba156de48d481db32ac7d16d",
+      "bytes": 5
+    },
+    {
+      "path": "AGENTS.md",
+      "sha256": "06d081467c349e7f4aca1642af7d7d44059a8b73297a717fa8914dc3acc688fe",
+      "bytes": 85
+    },
+    {
+      "path": "README.md",
+      "sha256": "14066e5fbd893d54cdd1f1a2be5d7cb6d1c91b1f451d96dcc9be6de87ee60ade",
+      "bytes": 2741
+    },
+    {
+      "path": "deploy/config.example.toml",
+      "sha256": "db6db538c54b3b3df46c80c8f14e7601384f2042c803588c5db3f4dbe8b79953",
+      "bytes": 760
+    },
+    {
+      "path": "deploy/ocr-gateway.service",
+      "sha256": "cf877422b77ca757969e502d94f27b066ba37f2c729fa7bc58d8f805aa5f1662",
+      "bytes": 333
+    },
+    {
+      "path": "docs/audits/agent-text-ablation-20261204/inventory.md",
+      "sha256": "0c0a0b0db0261019ee505807701f9004f6bf4cee4847592f84b2a7d73a183e26",
+      "bytes": 13619
+    },
+    {
+      "path": "docs/audits/agent-text-ablation-20261204/preregistration.md",
+      "sha256": "2815a415a4faed0c44dc8fbb32dd2fe66865020651700be6c0057e40ede8d605",
+      "bytes": 9285
+    },
+    {
+      "path": "docs/audits/agent-text-ablation-20261204/report.md",
+      "sha256": "b04905d01b019af00054091607f2123f9ad0e1ff89e5c1d2565ff16a5c222d60",
+      "bytes": 15005
+    },
+    {
+      "path": "docs/integrations.md",
+      "sha256": "477f446838bce5e44220f11abdc78050d706ce34b598101c3bb99522880edfab",
+      "bytes": 4413
+    },
+    {
+      "path": "docs/operations.md",
+      "sha256": "f9d1834e0c44ff2ec54249536186ccd651546caa351cf8ef74dfff89aa3be47a",
+      "bytes": 3244
+    },
+    {
+      "path": "pyproject.toml",
+      "sha256": "0c518724edb718634405875c9051045ccaf478b6d0c1d1258973b99c2dc57f79",
+      "bytes": 765
+    },
+    {
+      "path": "src/ocr_gateway/__init__.py",
+      "sha256": "ac25abf4c1ab3aa6a805f9dc6ed4e8232469fc1082667a7f305247c7900a111a",
+      "bytes": 38
+    },
+    {
+      "path": "src/ocr_gateway/agenttools.py",
+      "sha256": "98a7c8aca05a9cf7be4b741d28ab12134761f24b465dd458e1fc60884ea93286",
+      "bytes": 2906
+    },
+    {
+      "path": "src/ocr_gateway/cli.py",
+      "sha256": "8452a884561ba0a46e41aadfcbcebe1e2891d36233e4d4408bc739ebcc9174bd",
+      "bytes": 630
+    },
+    {
+      "path": "src/ocr_gateway/client.py",
+      "sha256": "03f6c8125834f370e59e7dbdadeb4dcdcc66e66a0c0e933d65b8a28c6f9ed83c",
+      "bytes": 11250
+    },
+    {
+      "path": "src/ocr_gateway/config.py",
+      "sha256": "d4762f58496034c74227671acf57d1d21afe5826d2bbd5ae9352020bcb0bba01",
+      "bytes": 3893
+    },
+    {
+      "path": "src/ocr_gateway/documents.py",
+      "sha256": "36e966c2cccbe34a3e94c0941ea398cb24e13b614d20f67e7558ad249dbcf613",
+      "bytes": 6455
+    },
+    {
+      "path": "src/ocr_gateway/integrations.py",
+      "sha256": "d94aea42d771fe741285f54fcdeab87f3ab5aa8f513742d40f17b628f1a588ea",
+      "bytes": 4624
+    },
+    {
+      "path": "src/ocr_gateway/models.py",
+      "sha256": "ebedc055b7fac75901f7780b8972e93a35cc383514ba18be9013a89874910a0d",
+      "bytes": 2227
+    },
+    {
+      "path": "src/ocr_gateway/paddle.py",
+      "sha256": "7d1e4b139a15b41bf4587e2cfac135472817c3775eed55d623e8c31cf5a7cdcf",
+      "bytes": 13392
+    },
+    {
+      "path": "src/ocr_gateway/server.py",
+      "sha256": "b29246c6bd4b7e8d9eaa1688978f9b76100b0fbcc38631529d116958ad8ae86a",
+      "bytes": 12701
+    },
+    {
+      "path": "src/ocr_gateway/store.py",
+      "sha256": "e4ec72fde12e59efe0e3ba0bb9b2843cfaf7902292b0ecc479e3ef7a205cab90",
+      "bytes": 12784
+    },
+    {
+      "path": "src/ocr_gateway/worker.py",
+      "sha256": "6eb36d862ef75fdf83b0066fbd4996de91e96647312a72bfa36a97ab741d2d4a",
+      "bytes": 14008
+    },
+    {
+      "path": "tests/test_gateway.py",
+      "sha256": "4330c85b832abf46eb1fac6605e790ff953c19650d0bf0597e0565239f85c82e",
+      "bytes": 19420
+    },
+    {
+      "path": "tests/test_repo_hygiene.py",
+      "sha256": "53d09a6d474dcd3770c99a4738eee9acd0bf29e8f28b739e5e6277e29eef6291",
+      "bytes": 2026
+    },
+    {
+      "path": "tools/check_repo_hygiene.py",
+      "sha256": "5d2d6d803b544a83f7b8b6f502d05c204c6ab22f971403537cdfcf10770efb3f",
+      "bytes": 2650
+    }
+  ],
+  "generated_files": [
+    "uv.lock"
+  ]
+}

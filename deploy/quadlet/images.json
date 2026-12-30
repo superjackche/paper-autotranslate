@@ -1,0 +1,29 @@
+{
+  "base_images": {
+    "postgres": "docker.io/library/postgres@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7",
+    "python": "docker.io/library/python:3.12.16-trixie@sha256:83a456eee3a362444aafbd09ec5c2bfdd4cb4c1efcebcce709e393be86a782a8"
+  },
+  "built_at": "2026-12-06T04:05:47.626907+00:00",
+  "images": {
+    "app": {
+      "containerfile_sha256": "3c4be455e1dc78b510fbe4d8f9807feb47740c678e19bfabec511a4b62c5d490",
+      "image": "localhost/paper-auto-v5-app:latest",
+      "image_digest": "localhost/paper-auto-v5-app@sha256:581c01f6838ef6db842d78f7772fd45cb2dfb7133945999505b98b9d4b7967c7",
+      "image_id": "sha256:924b54d16db76c981d3dc25ad345cc051ee7e71e4658db8502ab1bd93e854d54"
+    },
+    "index": {
+      "containerfile_sha256": "2b8989f0916863efcc6c86f2cd9dc062fb23a0edd3850966f6711a4dbdc08558",
+      "image": "localhost/paper-auto-v5-index:latest",
+      "image_digest": "localhost/paper-auto-v5-index@sha256:5d7aadf909fbfe8fe5894bc94c816ac35bb3bca56008c025fcad51af4eb4a70e",
+      "image_id": "sha256:fdc6883b237bf734ee5e1de4ca6cf46adf1b50975481b79766376ab2a462ecf1"
+    },
+    "ocr": {
+      "containerfile_sha256": "fa9b63b8c9f1f2c6a9b01d9cc295325d66ec7cbe658c80a4f5fb94ea0f1249f6",
+      "image": "localhost/paper-auto-v5-ocr:latest",
+      "image_digest": "localhost/paper-auto-v5-ocr@sha256:3253aecc274781161df1496a7cff9df533309e9bf791445f8899fd2d9e1bbe8d",
+      "image_id": "sha256:245ea5ab8f639cc8feb66f81aeff750b7584657a4b6974965195334f64349fbe"
+    }
+  },
+  "schema_version": "2.0",
+  "source_commit": "78df5937c3afd7766c01d65cb033a8b8f0df2e03"
+}

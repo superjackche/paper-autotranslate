@@ -1,0 +1,28 @@
+[Unit]
+Description=Zotero PDF2zh Server 4.1.7
+After=network-online.target zotero-index-translate.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=zotero-translate
+Group=zotero-translate
+Environment=HOME=/var/lib/zotero-translation
+Environment=PATH=/opt/zotero-paddle/bin:/opt/zotero-pdf2zh/venv/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PYTHONUNBUFFERED=1
+Environment=ZOTERO_PADDLE_CONFIG=/etc/zotero-translation/paddle.json
+Environment=PADDLEOCR_TOKEN_FILE=%d/paddle_token
+LoadCredential=paddle_token:/home/jack/.config/vps-ops/openviking/aistudio.key
+ExecStart=/opt/zotero-pdf2zh/venv/bin/python /opt/zotero-pdf2zh/server/server.py --host 127.0.0.1 --port 8890 --enable_venv false --check_update false
+WorkingDirectory=/opt/zotero-pdf2zh/server
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/zotero-pdf2zh/server/config /opt/zotero-pdf2zh/server/translated /var/lib/zotero-translation
+MemoryHigh=2G
+MemoryMax=3G
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,25 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.coverage
+.pytest_cache/
+.ruff_cache/
+.venv/
+build/
+dist/
+output/
+tmp/
+runs/
+*.pdf
+!.github/fixtures/*.pdf
+
+# 任何 Provider 密钥和 Codex 登录材料都不得进入版本库。
+.env
+.env.*
+auth.json
+
+# 本地真实论文、翻译缓存和验证证据不得进入公开发行。
+技术工作区/
+# Local paper-validation evidence and machine-specific launch wrapper.
+/validation/
+/translate-paper

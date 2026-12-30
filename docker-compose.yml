@@ -1,0 +1,106 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: paper_auto
+      POSTGRES_USER: paper_api
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-paper_auto_dev}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/quadlet/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U paper_api -d paper_auto"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  translator:
+    build:
+      context: .
+      dockerfile: deploy/images/index.Containerfile
+    restart: unless-stopped
+    environment:
+      INDEX_TRANSLATE_API_BASE: ${TRANSLATE_API_BASE:-https://api.openai.com/v1}
+      INDEX_TRANSLATE_API_KEY: ${TRANSLATE_API_KEY:-}
+      INDEX_TRANSLATE_MODEL: ${TRANSLATE_MODEL:-gpt-4o-mini}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8891/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: .
+      dockerfile: deploy/images/app.Containerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      translator:
+        condition: service_started
+    ports:
+      - "127.0.0.1:${API_PORT:-8892}:8892"
+    environment:
+      PAPER_AUTO_DATABASE_URL: postgresql+psycopg://paper_api:${POSTGRES_PASSWORD:-paper_auto_dev}@postgres:5432/paper_auto
+      PAPER_AUTO_STATE_DIR: /state
+      PAPER_AUTO_DISPATCH_DIR: /state/dispatch
+      PAPER_AUTO_INDEX_BASE_URL: http://translator:8891/v1
+      PAPER_AUTO_PREFERRED_MODEL_ID: ${TRANSLATE_MODEL:-gpt-4o-mini}
+      PAPER_AUTO_STEPFUN_BASE_URL: ${REVIEW_API_BASE:-https://api.openai.com/v1}
+      PAPER_AUTO_STEPFUN_MODEL: ${REVIEW_MODEL:-gpt-4o-mini}
+      PAPER_AUTO_STEPFUN_API_KEY: ${REVIEW_API_KEY:-}
+      PAPER_AUTO_BACKEND_TOKEN: ${PAPER_AUTO_BACKEND_TOKEN:-change-me}
+      PAPER_AUTO_ZOTERO_USER_ID: ${ZOTERO_USER_ID:-}
+      PAPER_AUTO_ZOTERO_API_KEY: ${ZOTERO_API_KEY:-}
+      PAPER_AUTO_WEBDAV_BASE: ${WEBDAV_BASE_URL:-}
+      PAPER_AUTO_WEBDAV_USERNAME: ${WEBDAV_USERNAME:-}
+      PAPER_AUTO_WEBDAV_PASSWORD: ${WEBDAV_PASSWORD:-}
+      PAPER_AUTO_MAX_PARALLEL_JOBS: ${PAPER_AUTO_MAX_PARALLEL_JOBS:-2}
+      PAPER_AUTO_DEFAULT_ENGINE: ${PAPER_AUTO_DEFAULT_ENGINE:-auto}
+      PAPER_AUTO_OCR_GATEWAY_URL: http://ocr:18197
+    volumes:
+      - state:/state
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8892/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  worker:
+    build:
+      context: .
+      dockerfile: deploy/images/app.Containerfile
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    command: ["python", "-m", "paper_auto.local_worker", "--spool", "/state/dispatch", "--jobs-dir", "/state/jobs"]
+    environment:
+      PAPER_AUTO_DATABASE_URL: postgresql+psycopg://paper_api:${POSTGRES_PASSWORD:-paper_auto_dev}@postgres:5432/paper_auto
+      PAPER_AUTO_STATE_DIR: /state
+      PAPER_AUTO_DISPATCH_DIR: /state/dispatch
+      PAPER_AUTO_JOBS_DIR: /state/jobs
+      PAPER_AUTO_INDEX_BASE_URL: http://translator:8891/v1
+      PAPER_AUTO_PREFERRED_MODEL_ID: ${TRANSLATE_MODEL:-gpt-4o-mini}
+      PAPER_AUTO_STEPFUN_BASE_URL: ${REVIEW_API_BASE:-https://api.openai.com/v1}
+      PAPER_AUTO_STEPFUN_MODEL: ${REVIEW_MODEL:-gpt-4o-mini}
+      PAPER_AUTO_STEPFUN_API_KEY: ${REVIEW_API_KEY:-}
+      PAPER_AUTO_OCR_GATEWAY_URL: http://ocr:18197
+    volumes:
+      - state:/state
+
+  ocr:
+    profiles: ["ocr"]
+    build:
+      context: .
+      dockerfile: deploy/images/ocr.Containerfile
+    restart: unless-stopped
+    volumes:
+      - state:/state
+      - ./deploy/compose/ocr-config.toml:/etc/ocr-gateway/config.toml:ro
+
+volumes:
+  pgdata:
+  state:

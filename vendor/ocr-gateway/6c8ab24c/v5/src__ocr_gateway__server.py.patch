@@ -1,0 +1,35 @@
+--- a/src/ocr_gateway/server.py
++++ b/src/ocr_gateway/server.py
+@@ -154,6 +154,7 @@
+         mode: Mode = "layout",
+         pages: Annotated[str, Query(max_length=8_192)] = "",
+         assets: bool | None = None,
++        layout_model: Annotated[str | None, Query(max_length=128)] = None,
+         notify: bool = False,
+         idempotency_key: Annotated[str | None, Header(max_length=128)] = None,
+         x_content_sha256: Annotated[str | None, Header(pattern=r"^[a-f0-9]{64}$")] = None,
+@@ -167,6 +168,15 @@
+             )
+         if notify and settings.consumers[owner].callback is None:
+             raise Problem("callback_not_configured", "This consumer has no configured callback")
++        if mode == "text" and layout_model not in {None, MODELS["text"]}:
++            raise Problem("invalid_model", "The text profile uses its configured model", 400)
++        if layout_model is not None and not re.fullmatch(
++            r"[A-Za-z0-9_.:-]{1,128}", layout_model
++        ):
++            raise Problem("invalid_model", "Invalid model identifier", 400)
++        model = MODELS[mode] if layout_model is None else layout_model
++        if mode == "layout" and model not in settings.allowed_layout_models:
++            raise Problem("invalid_model", "The requested layout model is not allowed", 400)
+         if mode == "text" and assets:
+             raise Problem("invalid_options", "Image assets are available for the layout profile")
+         if idempotency_key is not None and not re.fullmatch(
+@@ -190,7 +200,7 @@
+                     idempotency_key,
+                     upload,
+                     options_for(mode, save_assets),
+-                    MODELS[mode],
++                    model,
+                     "original" + MEDIA_TYPES[media_type][0],
+                     path,
+                 )

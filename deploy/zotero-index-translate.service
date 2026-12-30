@@ -1,0 +1,20 @@
+[Unit]
+Description=Zotero Index-Translate official API bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=zotero-translate
+Group=zotero-translate
+EnvironmentFile=/etc/zotero-translation/index-translate.env
+ExecStart=/opt/zotero-pdf2zh/venv/bin/python /opt/zotero-index-translate/call_api.py --serve ${INDEX_TRANSLATE_PORT} --host ${INDEX_TRANSLATE_HOST} --api-base ${INDEX_TRANSLATE_API_BASE}
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+MemoryMax=256M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

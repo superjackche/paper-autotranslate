@@ -1,0 +1,92 @@
+--- a/src/ocr_gateway/store.py
++++ b/src/ocr_gateway/store.py
+@@ -29,7 +29,8 @@
+     job_id TEXT NOT NULL REFERENCES jobs(id), number INTEGER NOT NULL,
+     input_file TEXT NOT NULL, input_sha256 TEXT NOT NULL, source_pages TEXT NOT NULL,
+     batch_id TEXT NOT NULL UNIQUE, status TEXT NOT NULL, next_at REAL NOT NULL DEFAULT 0,
+-    provider_id TEXT UNIQUE, started_at REAL, attempts INTEGER NOT NULL DEFAULT 0, error TEXT,
++    provider_id TEXT UNIQUE, provider_model_evidence TEXT, started_at REAL,
++    attempts INTEGER NOT NULL DEFAULT 0, error TEXT,
+     PRIMARY KEY(job_id, number)
+ );
+ CREATE INDEX IF NOT EXISTS parts_status_due ON parts(status, next_at);
+@@ -56,6 +57,10 @@
+             self.db.close()
+             raise RuntimeError("Unsupported OCR database schema")
+         self.db.executescript(SCHEMA)
++        columns = {row["name"] for row in self.db.execute("PRAGMA table_info(parts)")}
++        if "provider_model_evidence" not in columns:
++            self.db.execute("ALTER TABLE parts ADD COLUMN provider_model_evidence TEXT")
++            self.db.commit()
+ 
+     def job_path(self, job_id: str) -> Path:
+         return self.root / "jobs" / job_id
+@@ -72,7 +77,7 @@
+     ) -> JobStatus:
+         metadata = json.dumps(asdict(upload), sort_keys=True)
+         parameters = json.dumps(options, sort_keys=True)
+-        identity = sha256(f"v1\n{model}\n{metadata}\n{parameters}".encode()).hexdigest()
++        identity = sha256(f"v2\n{model}\n{metadata}\n{parameters}".encode()).hexdigest()
+         with self.db:
+             if key:
+                 row = self.db.execute(
+@@ -123,14 +128,25 @@
+             raise Problem("job_not_found", "OCR job not found", 404)
+         return job
+ 
+-    @staticmethod
+-    def status(row: sqlite3.Row) -> JobStatus:
++    def _job_evidence(self, row: sqlite3.Row) -> dict[str, object] | None:
++        evidence = {}
++        for part in self.db.execute(
++            "SELECT provider_model_evidence FROM parts WHERE job_id=?", (row["id"],)
++        ):
++            for key, value in json.loads(part["provider_model_evidence"] or "{}").items():
++                if key in evidence and evidence[key] != value:
++                    return None
++                evidence[key] = value
++        return evidence or None
++
++    def status(self, row: sqlite3.Row) -> JobStatus:
+         request = json.loads(row["upload"])
+         return JobStatus(
+             job_id=row["id"],
+             status=row["status"],
+             mode=request["mode"],
+             model=row["model"],
++            provider_model_evidence=self._job_evidence(row),
+             source={
+                 "sha256": request["sha256"],
+                 "media_type": request["media_type"],
+@@ -176,7 +192,7 @@
+ 
+     def ready_parts(self, limit: int) -> list[sqlite3.Row]:
+         now = time()
+-        selection = "SELECT p.*, j.upload, j.options FROM parts p JOIN jobs j ON j.id=p.job_id "
++        selection = "SELECT p.*, j.upload, j.options, j.model FROM parts p JOIN jobs j ON j.id=p.job_id "
+         active = self.db.execute(
+             selection + "WHERE p.status IN ('submitting', 'accepted') AND p.next_at<=? "
+             "ORDER BY p.next_at LIMIT ?",
+@@ -229,12 +245,17 @@
+                 (deadline, row["job_id"], row["number"]),
+             )
+ 
+-    def accepted_part(self, row: sqlite3.Row, provider_id: str, delay: float) -> None:
+-        with self.db:
+-            self.db.execute(
+-                """UPDATE parts SET status='accepted', provider_id=?, next_at=?
++    def accepted_part(
++        self, row: sqlite3.Row, provider_id: str, delay: float,
++        evidence: dict[str, object] | None = None,
++    ) -> None:
++        with self.db:
++            encoded = json.dumps(evidence or {}, sort_keys=True)
++            self.db.execute(
++                """UPDATE parts SET status='accepted', provider_id=?, next_at=?,
++                   provider_model_evidence=CASE WHEN ? != '{}' THEN ? ELSE provider_model_evidence END
+                    WHERE job_id=? AND number=?""",
+-                (provider_id, time() + delay, row["job_id"], row["number"]),
++                (provider_id, time() + delay, encoded, encoded, row["job_id"], row["number"]),
+             )
+ 
+     def completed_part(self, row: sqlite3.Row, pages: int) -> None:

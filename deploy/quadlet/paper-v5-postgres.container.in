@@ -1,0 +1,35 @@
+[Container]
+Image=@POSTGRES_IMAGE@
+ContainerName=paper-v5-postgres
+AutoUpdate=no
+Pull=never
+Network=paper-v5-network.network
+UserNS=keep-id:uid=999,gid=999
+ReadOnly=true
+NoNewPrivileges=true
+SecurityLabelDisable=true
+Volume=paper-v5-postgres-data:/var/lib/postgresql/data:rw
+Volume=%E/backup:/backup:rw
+Volume=%E/secrets/postgres.password:/secrets/postgres.password:ro
+Volume=@QUADLET_INITDB_DIR@/initdb:/docker-entrypoint-initdb.d:ro
+Environment=POSTGRES_DB=paper_auto
+Environment=POSTGRES_USER=postgres
+Environment=POSTGRES_PASSWORD_FILE=/secrets/postgres.password
+Environment=POSTGRES_HOST_AUTH_METHOD=scram-sha-256
+Environment="POSTGRES_INITDB_ARGS=--auth-host=scram-sha-256 --auth-local=trust"
+Environment=PGDATA=/var/lib/postgresql/data/pgdata
+Environment=POSTGRES_UNIX_SOCKET_DIRECTORIES=/backup/socket
+Environment=POSTGRES_TCP_PORT=5432
+Exec=/bin/sh -ec 'install -d -m 0777 /backup/socket; exec /usr/local/bin/docker-entrypoint.sh postgres -c listen_addresses=* -c unix_socket_directories=/backup/socket -c unix_socket_permissions=0777'
+
+[Unit]
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+MemoryMax=1g
+MemorySwapMax=2g
+Restart=always
+
+[Install]
+WantedBy=default.target

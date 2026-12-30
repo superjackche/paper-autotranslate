@@ -1,0 +1,30 @@
+[Container]
+Image=@APP_IMAGE@
+ContainerName=paper-v5-backup
+AutoUpdate=no
+Pull=never
+Network=paper-v5-network.network
+Network=paper-v5-egress.network
+User=1000:1000
+UserNS=keep-id:uid=1000,gid=1000
+ReadOnly=true
+NoNewPrivileges=true
+SecurityLabelDisable=true
+Volume=%E:/state:ro
+Volume=%E/backup:/backup:rw
+Volume=%E/secrets/postgres.password:/secrets/postgres.password:ro
+Volume=%E/secrets/rclone.conf:/secrets/rclone.conf:ro
+Volume=%E/secrets/offsite.key:/secrets/offsite.key:ro
+Volume=%E/secrets/offsite.known_hosts:/secrets/offsite.known_hosts:ro
+Environment=PAPER_AUTO_OFFSITE_SSH=/usr/bin/ssh
+Environment=PAPER_AUTO_OFFSITE_KEY_FILE=/secrets/offsite.key
+Environment=PAPER_AUTO_OFFSITE_KNOWN_HOSTS=/secrets/offsite.known_hosts
+Exec=python /app/tools/backup_v5.py --backup-root /backup --state-dir /state --require-quiesced --remote ${PAPER_AUTO_BACKUP_REMOTE:-sftp://backup@example.invalid/paper-auto-v5-backup}
+
+[Unit]
+After=network-online.target paper-v5-postgres.service
+Wants=network-online.target paper-v5-postgres.service
+
+[Service]
+Type=oneshot
+Restart=no

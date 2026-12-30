@@ -1,0 +1,9 @@
+{
+  "pack_id": "generic-academic",
+  "version": "1.0.0",
+  "source_language": "en",
+  "target_language": "zh-CN",
+  "prompt": "prompt.txt",
+  "glossary": "glossary.tsv",
+  "eval_cases": "eval_cases.jsonl"
+}

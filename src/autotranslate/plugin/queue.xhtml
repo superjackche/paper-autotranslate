@@ -1,0 +1,323 @@
+<?xml version="1.0"?>
+<html xmlns="http://www.w3.org/1999/xhtml">
+<head>
+  <title>Paper AutoTranslate</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --surface-2: #f1f3f6;
+      --border: #e2e6ec;
+      --text: #181c24;
+      --muted: #647084;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --ok-bg: #e8f7ee; --ok-fg: #157347;
+      --run-bg: #e8f1ff; --run-fg: #1d4ed8;
+      --warn-bg: #fff4e5; --warn-fg: #b45309;
+      --err-bg: #fdecec; --err-fg: #b91c1c;
+      --idle-bg: #eef1f5; --idle-fg: #4b5563;
+      --shadow: 0 1px 2px rgba(16, 24, 40, 0.05);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111419;
+        --surface: #1a1f27;
+        --surface-2: #222833;
+        --border: #2c3442;
+        --text: #eef1f6;
+        --muted: #9aa4b5;
+        --accent: #3b82f6;
+        --accent-hover: #60a5fa;
+        --ok-bg: #122b1e; --ok-fg: #4ade80;
+        --run-bg: #142540; --run-fg: #60a5fa;
+        --warn-bg: #332410; --warn-fg: #fbbf24;
+        --err-bg: #36171a; --err-fg: #f87171;
+        --idle-bg: #252b36; --idle-fg: #9ca3af;
+        --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font: 13px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", system-ui, sans-serif;
+      color: var(--text);
+      background: var(--bg);
+    }
+    .app {
+      width: 100%;
+      margin: 0 auto;
+      padding: 18px 20px 28px;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+    .brand p {
+      margin: 3px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .btn {
+      font: inherit;
+      font-weight: 500;
+      padding: 6px 13px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: var(--shadow);
+      transition: background .15s, border-color .15s;
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-2); }
+    .btn:disabled { opacity: .55; cursor: default; }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-sm {
+      padding: 3px 9px;
+      font-size: 12px;
+      border-radius: 6px;
+      box-shadow: none;
+    }
+    .btn-danger {
+      color: var(--err-fg);
+      border-color: var(--border);
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .tab {
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .tab.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .search {
+      font: inherit;
+      width: 260px;
+      padding: 6px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      outline: none;
+    }
+    .search:focus { border-color: var(--accent); }
+    .banner {
+      display: none;
+      margin-bottom: 14px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: var(--err-bg);
+      color: var(--err-fg);
+      border: 1px solid rgba(185, 28, 28, 0.2);
+      white-space: pre-wrap;
+      font-size: 12px;
+    }
+    .banner.show { display: block; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+    thead th {
+      text-align: left;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      background: var(--surface-2);
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    tbody td {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: var(--surface-2); }
+    .col-paper { width: 48%; }
+    .col-state { width: 15%; }
+    .col-out { width: 21%; }
+    .col-act { width: 16%; }
+    .paper-title {
+      font-weight: 600;
+      font-size: 13.5px;
+      color: var(--text);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      word-break: break-word;
+    }
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 5px;
+    }
+    .chip {
+      display: inline-block;
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 5px;
+      background: var(--surface-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 2px 9px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .badge-ok { background: var(--ok-bg); color: var(--ok-fg); }
+    .badge-run { background: var(--run-bg); color: var(--run-fg); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn-fg); }
+    .badge-err { background: var(--err-bg); color: var(--err-fg); }
+    .badge-idle { background: var(--idle-bg); color: var(--idle-fg); }
+    .err-note {
+      margin-top: 4px;
+      font-size: 11px;
+      color: var(--err-fg);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .links, .act-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .pill-link {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: 500;
+      padding: 3px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--accent);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .pill-link:hover {
+      border-color: var(--accent);
+      background: var(--run-bg);
+    }
+    .review-box {
+      display: flex;
+      gap: 5px;
+      align-items: center;
+      margin-top: 6px;
+      flex-wrap: wrap;
+    }
+    .review-input {
+      font: inherit;
+      font-size: 12px;
+      padding: 3px 7px;
+      width: 110px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+    }
+    .empty {
+      padding: 40px 16px;
+      text-align: center;
+      color: var(--muted);
+    }
+  </style>
+  <script src="chrome://paper-auto/content/queue.js"></script>
+</head>
+<body>
+  <div class="app">
+    <div class="topbar">
+      <div class="brand">
+        <h1 id="title">Paper AutoTranslate</h1>
+        <p id="hint">新论文同步后自动排队 · 每 15 秒刷新状态</p>
+      </div>
+      <div class="actions">
+        <button id="refresh" class="btn">刷新</button>
+        <button id="pause" class="btn btn-primary">暂停队列</button>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <div id="tabs" class="tabs"></div>
+      <input id="search" class="search" type="search" placeholder="搜索论文标题…" />
+    </div>
+
+    <div id="error" class="banner"></div>
+
+    <div class="card">
+      <table>
+        <thead>
+          <tr>
+            <th class="col-paper">论文与信息</th>
+            <th class="col-state">状态</th>
+            <th class="col-out">输出与报告</th>
+            <th class="col-act">操作</th>
+          </tr>
+        </thead>
+        <tbody id="jobs"></tbody>
+      </table>
+    </div>
+  </div>
+</body>
+</html>

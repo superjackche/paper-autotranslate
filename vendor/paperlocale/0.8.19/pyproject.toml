@@ -1,0 +1,65 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "paperlocale"
+version = "0.8.19"
+description = "Verified, layout-preserving academic PDF translation with pluggable providers and domain packs."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
+authors = [{ name = "PaperLocale contributors" }]
+dependencies = [
+  "fonttools>=4.55",
+  "Pillow>=10",
+  # 主程序同时服务两种独立环境，具体 PyMuPDF 版本由各自的排版依赖约束。
+  "PyMuPDF>=1.25.2,<2",
+  "pypdf>=6",
+]
+keywords = [
+  "academic-pdf",
+  "pdf-translation",
+  "babeldoc",
+  "codex",
+  "scientific-translation",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering",
+  "Topic :: Text Processing :: Linguistic",
+]
+
+[project.scripts]
+paperlocale = "paperlocale.cli:main"
+
+[project.optional-dependencies]
+test = ["reportlab>=4"]
+# 保版渲染会使用 MuPDF 的原生文本过滤接口，整篇环境须绑定实页验过的版本。
+layout = ["BabelDOC==0.8.1", "PyMuPDF==1.28.2"]
+legacy-layout = [
+  # 旧断点绑定收集时的两个引擎版本，渲染时必须重现同一组合。
+  "pdf2zh-next==2.9.0",
+  "BabelDOC==0.6.2",
+  # BabelDOC 0.6.2 导入 BitStream；bitstring 5 已移除此接口。
+  "bitstring>=4.3,<5",
+]
+
+[project.urls]
+Repository = "https://github.com/hazugi2004/paperlocale"
+Issues = "https://github.com/hazugi2004/paperlocale/issues"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+paperlocale = ["packs/*/*", "local_ocr.swift"]

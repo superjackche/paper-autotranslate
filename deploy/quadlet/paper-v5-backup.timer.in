@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Paper AutoTranslate V5 backup
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 UTC
+RandomizedDelaySec=300
+Persistent=true
+Unit=paper-v5-backup.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,24 @@
+# Make local paths absolute. Keep tokens in owner-only files outside Git.
+state_dir = "/var/lib/ocr-gateway"
+paddle_token_file = "/etc/ocr-gateway/paddle.token"
+max_inflight = 2
+max_pending = 64
+layout_pages_per_part = 200
+text_pages_per_part = 100
+part_max_bytes = 49000000
+poll_seconds = 15
+min_free_bytes = 2147483648
+
+[consumers.openviking]
+token_file = "/etc/ocr-gateway/openviking.token"
+
+[consumers.zotero]
+token_file = "/etc/ocr-gateway/zotero.token"
+
+[consumers.agentteams]
+token_file = "/etc/ocr-gateway/agentteams.token"
+
+# Optional per consumer. The callback receives only terminal status and a result path.
+# [consumers.agentteams.callback]
+# url = "https://private.example/ocr/events"
+# secret_file = "/etc/ocr-gateway/agentteams-callback.token"

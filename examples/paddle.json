@@ -1,0 +1,22 @@
+{
+  "base_url": "https://paddleocr.example.invalid",
+  "model": "PaddleOCR-VL-1.6",
+  "cache_root": "/var/lib/zotero-translation/paddle-ocr",
+  "dpi": 144,
+  "request_timeout_seconds": 90,
+  "poll_timeout_seconds": 600,
+  "pdf2zh_executable": "/opt/zotero-pdf2zh/venv/bin/pdf2zh_next",
+  "options": {
+    "use_doc_orientation_classify": false,
+    "use_doc_unwarping": false,
+    "use_layout_detection": true
+  },
+  "text_model": "PP-OCRv6",
+  "text_options": {
+    "use_doc_orientation_classify": false,
+    "use_doc_unwarping": false,
+    "use_textline_orientation": false
+  },
+  "max_parallel_ocr_jobs": 2,
+  "poll_interval_seconds": 3
+}

@@ -1,0 +1,46 @@
+--- a/call_api.py
++++ b/call_api.py
+@@ -298,0 +299,8 @@
++    import httpx
++    upstream = httpx.Client(
++        http2=True, timeout=120,
++        limits=httpx.Limits(
++            max_connections=int(os.environ['INDEX_TRANSLATE_MAX_CONNECTIONS']),
++            max_keepalive_connections=int(os.environ['INDEX_TRANSLATE_MAX_CONNECTIONS']),
++            keepalive_expiry=float(os.environ['INDEX_TRANSLATE_KEEPALIVE_SECONDS'])))
++
+@@ -367,10 +374,0 @@
+-            req = urllib.request.Request(
+-                upstream_url,
+-                data=body,
+-                headers={
+-                    "Content-Type": "application/json",
+-                    "User-Agent": "Index-Translate-Client/1.0",
+-                },
+-                method="POST",
+-            )
+-
+@@ -379,6 +377,3 @@
+-                try:
+-                    resp = urllib.request.urlopen(req, timeout=120)
+-                except urllib.error.HTTPError as e:
+-                    # Forward HTTP error responses and close them just like 200s.
+-                    resp = e
+-                with resp:
++                with upstream.stream('POST', upstream_url, content=body, headers={
++                        'Content-Type': 'application/json',
++                        'User-Agent': 'Index-Translate-Client/1.0'}) as resp:
+@@ -386,0 +382 @@
++                    sys.stderr.write(f'Upstream {resp.http_version} status={resp.status_code}\n')
+@@ -389 +385 @@
+-                    self.send_response(resp.code)
++                    self.send_response(resp.status_code)
+@@ -397,5 +393 @@
+-                    while True:
+-                        # Return available bytes instead of waiting to fill 1024.
+-                        chunk = resp.read1(4096)
+-                        if not chunk:
+-                            break
++                    for chunk in resp.iter_raw():
+@@ -438,0 +431 @@
++        upstream.close()

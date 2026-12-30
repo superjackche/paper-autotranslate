@@ -1,0 +1,19 @@
+[Unit]
+Description=Paper AutoTranslate V5 host dispatch shim
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+Restart=always
+RestartSec=5
+Environment=PYTHONPATH=%E/runtime/src
+ExecStart=%E/runtime/bin/python -m paper_auto.dispatch_shim %E/dispatch
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%E/dispatch
+
+[Install]
+WantedBy=default.target
