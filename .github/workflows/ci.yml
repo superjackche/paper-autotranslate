@@ -13,12 +13,19 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - name: Install Python 3.12 & dependencies
         run: uv sync --locked --extra engine-a
+      - name: Cache open-licensed fonts
+        uses: actions/cache@v4
+        with:
+          path: assets/fonts/*.ttf
+          key: fonts-${{ hashFiles('assets/fonts/provenance.json') }}
+      - name: Fetch & SHA-256 verify fonts
+        run: uv run --frozen python scripts/fetch_fonts.py
       - name: Lint (ruff)
-        run: uv run --frozen ruff check src/paper_auto/local_worker.py tests/unit/test_local_worker.py
+        run: uv run --frozen ruff check src/paper_auto/local_worker.py tests/unit/test_local_worker.py scripts/fetch_fonts.py
       - name: Build generic Zotero plugin (.xpi)
         run: |
           mkdir -p build
           uv run --frozen python src/autotranslate/build.py build/Paper-AutoTranslate-0.3.3.xpi
           uv run --frozen python -m unittest discover -s src/autotranslate -p test_build.py -v
-      - name: Run unit & integration tests (offline)
+      - name: Run unit & integration tests
         run: uv run --frozen --extra engine-a pytest -q
