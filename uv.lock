@@ -960,7 +960,7 @@ requires-dist = [
     { name = "jsonschema", specifier = "==4.26.0" },
     { name = "matplotlib", marker = "extra == 'engine-a'", specifier = "==3.11.2" },
     { name = "openai", marker = "extra == 'index'", specifier = "==3.65.0" },
-    { name = "paperlocale", marker = "extra == 'engine-a'", editable = "vendor/paperlocale/0.8.19" },
+    { name = "paperlocale", marker = "extra == 'engine-a'", editable = "vendor/paperlocale/0.8.20" },
     { name = "pillow", specifier = "==13.0.0" },
     { name = "psycopg", extras = ["binary"], specifier = "==3.3.9" },
     { name = "pydantic", specifier = "==2.14.4" },
@@ -984,8 +984,8 @@ dev = [
 
 [[package]]
 name = "paperlocale"
-version = "0.8.19"
-source = { editable = "vendor/paperlocale/0.8.19" }
+version = "0.8.20"
+source = { editable = "vendor/paperlocale/0.8.20" }
 dependencies = [
     { name = "fonttools" },
     { name = "pillow" },

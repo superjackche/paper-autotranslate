@@ -209,7 +209,7 @@ def test_translation_request_contains_language_and_domain_instruction(tmp_path):
 
 def test_translation_prompt_carries_corrected_counts_and_source_anchor_order(monkeypatch):
     root = Path(__file__).resolve().parents[2]
-    monkeypatch.syspath_prepend(str(root / "vendor" / "paperlocale" / "0.8.19" / "src"))
+    monkeypatch.syspath_prepend(str(root / "vendor" / "paperlocale" / "0.8.20" / "src"))
     segment = SimpleNamespace(
         id="markers",
         source="FIGURE 1. ML and ML models use smart meters with {v0}, {v1}, {v2}.",
@@ -257,7 +257,7 @@ def test_translation_prompt_carries_corrected_counts_and_source_anchor_order(mon
 
 def test_translation_prompt_accepts_lightweight_domain(monkeypatch):
     root = Path(__file__).resolve().parents[2]
-    monkeypatch.syspath_prepend(str(root / "vendor" / "paperlocale" / "0.8.19" / "src"))
+    monkeypatch.syspath_prepend(str(root / "vendor" / "paperlocale" / "0.8.20" / "src"))
     segment = SimpleNamespace(id="light", source="ML and ML methods.")
     prompt = _translation_prompt(
         segment,
@@ -272,7 +272,7 @@ def test_translation_prompt_accepts_lightweight_domain(monkeypatch):
 
 def test_chinese_prose_preserves_abbreviations_without_heading_exemption(monkeypatch):
     root = Path(__file__).resolve().parents[2]
-    monkeypatch.syspath_prepend(str(root / "vendor" / "paperlocale" / "0.8.19" / "src"))
+    monkeypatch.syspath_prepend(str(root / "vendor" / "paperlocale" / "0.8.20" / "src"))
     from paperlocale.contracts import protected_counts, validate_translation
 
     source = "Human-Centered AI (HCAI) is a relatively new approach."
@@ -286,7 +286,7 @@ def test_chinese_prose_preserves_abbreviations_without_heading_exemption(monkeyp
 
 def test_chinese_numeric_equivalents_preserve_values_and_reject_changes(monkeypatch):
     root = Path(__file__).resolve().parents[2]
-    monkeypatch.syspath_prepend(str(root / "vendor" / "paperlocale" / "0.8.19" / "src"))
+    monkeypatch.syspath_prepend(str(root / "vendor" / "paperlocale" / "0.8.20" / "src"))
     from paperlocale.contracts import validate_translation
 
     decades = "The foundations were laid in the 1940s and 1950s."

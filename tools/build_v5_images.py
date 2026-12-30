@@ -60,7 +60,7 @@ def check_build_inputs() -> dict:
         if not cf.is_file():
             raise FileNotFoundError(f"Missing Containerfile: {cf}")
         checked.append({"image": name, "containerfile": cf.name, "sha256": sha256(cf)})
-    for required in ("pyproject.toml", "uv.lock", "vendor/paperlocale/0.8.19/pyproject.toml",
+    for required in ("pyproject.toml", "uv.lock", "vendor/paperlocale/0.8.20/pyproject.toml",
                      "vendor/ocr-gateway/6c8ab24c/pyproject.toml",
                      "assets/fonts/provenance.json", "deploy/images/babeldoc-assets.json"):
         path = ROOT / required

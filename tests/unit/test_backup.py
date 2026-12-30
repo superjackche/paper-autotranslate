@@ -168,9 +168,9 @@ def test_prune_refuses_failed_restore_and_unsafe_paths(tmp_path):
 def source_tree(root: Path):
     (root / "src/paper_auto").mkdir(parents=True)
     (root / "src/paper_auto/api.py").write_text("TOKEN = 'short'\n")
-    (root / "vendor/paperlocale/0.8.19").mkdir(parents=True)
-    (root / "vendor/paperlocale/0.8.19/LICENSE.txt").write_text("AGPL")
-    (root / "vendor/paperlocale/0.8.19/LICENSE").write_text("AGPL")
+    (root / "vendor/paperlocale/0.8.20").mkdir(parents=True)
+    (root / "vendor/paperlocale/0.8.20/LICENSE.txt").write_text("AGPL")
+    (root / "vendor/paperlocale/0.8.20/LICENSE").write_text("AGPL")
     (root / "deploy/quadlet").mkdir(parents=True)
     (root / "deploy/quadlet/paper-api.container").write_text("[Container]\n")
     (root / "assets/fonts").mkdir(parents=True)
@@ -257,7 +257,7 @@ def test_source_offer_selection_and_manifest(tmp_path, monkeypatch):
     assert manifest["contact"].startswith("https://")
     paths = {row["path"] for row in manifest["files"]}
     assert {"BUILD.md", "SOURCE_OFFER.md", "src/paper_auto/api.py",
-            "vendor/paperlocale/0.8.19/LICENSE.txt", "vendor/paperlocale/0.8.19/LICENSE",
+            "vendor/paperlocale/0.8.20/LICENSE.txt", "vendor/paperlocale/0.8.20/LICENSE",
             "deploy/quadlet/paper-api.container",
             "assets/fonts/LICENSE.txt"} <= paths
     assert not any(path.startswith((".git", "secrets", "papers", "queue", "caches", "build")) for path in paths)

@@ -14,7 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certifi
 WORKDIR /app
 
 COPY pyproject.toml uv.lock .python-version README.md ./
-COPY vendor/paperlocale/0.8.19 ./vendor/paperlocale/0.8.19
+COPY vendor/paperlocale/0.8.20 ./vendor/paperlocale/0.8.20
 COPY vendor/index-translate ./vendor/index-translate
 COPY patches ./patches
 COPY tools/build_release.py ./tools/build_release.py

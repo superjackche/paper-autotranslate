@@ -349,7 +349,7 @@ def test_paperlocale_structural_errors_map_to_fallback(tmp_path, monkeypatch, ex
         doc.save(src)
     sha = hashlib.sha256(src.read_bytes()).hexdigest()
     ctx = EngineContext(
-        job_id="a" * 64, source_sha256=sha, engine_version="0.8.19",
+        job_id="a" * 64, source_sha256=sha, engine_version="0.8.20",
         font_policy={}, ocr_models=[], work_dir=tmp_path,
     )
     import paperlocale.preserved_workflow as pw
@@ -368,7 +368,7 @@ def test_paperlocale_translation_errors_never_fall_back(tmp_path, monkeypatch):
         doc.save(src)
     sha = hashlib.sha256(src.read_bytes()).hexdigest()
     ctx = EngineContext(
-        job_id="a" * 64, source_sha256=sha, engine_version="0.8.19",
+        job_id="a" * 64, source_sha256=sha, engine_version="0.8.20",
         font_policy={}, ocr_models=[], work_dir=tmp_path,
     )
     err = RuntimeError("长正文片段缺少中文译文")
@@ -990,7 +990,7 @@ def test_paperlocale_protected_only_and_refinement_map_to_layout_fallback(tmp_pa
     ctx = EngineContext(
         job_id="b" * 64,
         source_sha256=sha256_file(pdf),
-        engine_version="0.8.19",
+        engine_version="0.8.20",
         font_policy={},
         ocr_models=[],
         engine_input_sha256=sha256_file(pdf),

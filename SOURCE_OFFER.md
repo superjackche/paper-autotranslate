@@ -1,6 +1,6 @@
 # Corresponding source offer
 
-Paper AutoTranslate V5 is distributed under AGPL-3.0-only. The complete corresponding source for the deployed version, including PaperLocale 0.8.19, BabelDOC 0.8.1, the OCR Gateway, the Index bridge preimage and patches, build scripts, Quadlet units, dependency locks and font license texts, is available to network users from the authenticated `/api/v1/source` endpoint.
+Paper AutoTranslate V5 is distributed under AGPL-3.0-only. The complete corresponding source for the deployed version, including PaperLocale 0.8.20, BabelDOC 0.8.1, the OCR Gateway, the Index bridge preimage and patches, build scripts, Quadlet units, dependency locks and font license texts, is available to network users from the authenticated `/api/v1/source` endpoint.
 
 Complete corresponding source is publicly hosted at https://github.com/superjackche/paper-autotranslate and can also be downloaded from a running deployment's authenticated `/api/v1/source` endpoint (`paper-auto-v5-source.tar.gz`).
 

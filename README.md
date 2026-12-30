@@ -114,4 +114,4 @@ All 430+ unit and integration tests run offline using synthetic PDFs and loopbac
 
 ## License & Acknowledgments
 
-Distributed under the **GNU Affero General Public License v3.0 only (`AGPL-3.0-only`)**. See [LICENSE](LICENSE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for complete third-party attributions, vendored patches (`vendor/paperlocale/0.8.19/V5-PATCHES.md`), and open font licenses.
+Distributed under the **GNU Affero General Public License v3.0 only (`AGPL-3.0-only`)**. See [LICENSE](LICENSE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for complete third-party attributions, vendored patches (`vendor/paperlocale/0.8.20/V5-PATCHES.md`), and open font licenses.

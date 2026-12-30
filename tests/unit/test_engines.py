@@ -751,7 +751,7 @@ def test_resume_manifest_keeps_valid_qa_and_rejects_wrong_source(tmp_path):
 
 def test_paragraph_preflight_measures_each_selected_font(monkeypatch):
     root = Path(__file__).resolve().parents[2]
-    monkeypatch.syspath_prepend(str(root / "vendor" / "paperlocale" / "0.8.19" / "src"))
+    monkeypatch.syspath_prepend(str(root / "vendor" / "paperlocale" / "0.8.20" / "src"))
     from paperlocale.font_policy import FontPolicy
     from paperlocale.paragraph_layout import fit_paragraph
 
@@ -785,7 +785,7 @@ def test_paragraph_preflight_measures_each_selected_font(monkeypatch):
 
 def test_policy_font_subsets_embed_glyphs_missing_from_default_face(tmp_path, monkeypatch):
     root = Path(__file__).resolve().parents[2]
-    monkeypatch.syspath_prepend(str(root / "vendor" / "paperlocale" / "0.8.19" / "src"))
+    monkeypatch.syspath_prepend(str(root / "vendor" / "paperlocale" / "0.8.20" / "src"))
     from paperlocale.domains import load_domain_pack
     from paperlocale.font_policy import FontPolicy
     from paperlocale.preserved_workflow import run_preserved
@@ -822,7 +822,7 @@ def test_policy_font_subsets_embed_glyphs_missing_from_default_face(tmp_path, mo
 
 def test_nonpainting_duplicate_does_not_block_paragraph_layout(tmp_path, monkeypatch):
     root = Path(__file__).resolve().parents[2]
-    monkeypatch.syspath_prepend(str(root / "vendor" / "paperlocale" / "0.8.19" / "src"))
+    monkeypatch.syspath_prepend(str(root / "vendor" / "paperlocale" / "0.8.20" / "src"))
     from paperlocale.font_policy import FontPolicy
     from paperlocale.paragraph_layout import fit_paragraph
     from paperlocale.preserved_workflow import _source_layout_obstacles
@@ -893,7 +893,7 @@ def test_nonpainting_duplicate_does_not_block_paragraph_layout(tmp_path, monkeyp
 
 def test_blank_figure_background_does_not_block_heading_layout(tmp_path, monkeypatch):
     root = Path(__file__).resolve().parents[2]
-    monkeypatch.syspath_prepend(str(root / "vendor" / "paperlocale" / "0.8.19" / "src"))
+    monkeypatch.syspath_prepend(str(root / "vendor" / "paperlocale" / "0.8.20" / "src"))
     from paperlocale.font_policy import FontPolicy
     from paperlocale.paragraph_layout import fit_paragraph
     from paperlocale.preserved_workflow import _source_layout_obstacles

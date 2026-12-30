@@ -112,4 +112,4 @@ uv run --frozen --extra engine-a pytest -q
 
 ## 开源许可与致谢
 
-本项目以 **GNU Affero General Public License v3.0 only (`AGPL-3.0-only`)** 协议开源。详见 [LICENSE](LICENSE)、[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) 及 `vendor/paperlocale/0.8.19/V5-PATCHES.md`。
+本项目以 **GNU Affero General Public License v3.0 only (`AGPL-3.0-only`)** 协议开源。详见 [LICENSE](LICENSE)、[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) 及 `vendor/paperlocale/0.8.20/V5-PATCHES.md`。

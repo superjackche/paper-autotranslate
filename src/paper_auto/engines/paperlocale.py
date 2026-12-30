@@ -1,4 +1,4 @@
-"""PaperLocale 0.8.19 paragraph adapter with canonical V5 artifacts."""
+"""PaperLocale 0.8.20 paragraph adapter with canonical V5 artifacts."""
 from __future__ import annotations
 
 import inspect

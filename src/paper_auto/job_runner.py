@@ -1046,7 +1046,7 @@ class JobRuntime:
             "source_pages": int(manifest.get("source_pages") or 0) or None,
             "engine": engine_name, "engine_versions": original.get("engine_versions") or {},
             "paperlocale_version": original.get("paperlocale_version") or (
-                "0.8.19" if engine_name == "paperlocale" else None),
+                "0.8.20" if engine_name == "paperlocale" else None),
             "ocr_models": ocr, "model_policy": original["model_policy"],
             "created_at": original.get("created_at") or utc_now(),
             "legacy": original.get("legacy") or {"v4_job_id": None, "v4_profile": None,
@@ -1153,7 +1153,7 @@ class JobRuntime:
         prepared, ocr = self._run_ocr(source_sha, source_pages=intake["payload"]["source_pages"])
         engine_name = original["engine"] if original["engine"] != "auto" else "paperlocale"
         version = (original.get("engine_versions") or {}).get(
-            engine_name, "0.8.19" if engine_name == "paperlocale" else "0.8.1")
+            engine_name, "0.8.20" if engine_name == "paperlocale" else "0.8.1")
         context = EngineContext(
             job_id=self.job_id, source_sha256=source_sha, engine_version=version,
             font_policy=original.get("font_policy") or {},
@@ -1236,7 +1236,7 @@ class JobRuntime:
                 job_id=self.job_id, source_sha256=source_sha,
                 language_in=context.language_in, language_out=context.language_out,
                 engine_version=(prior_manifest.get("engine_versions") or {}).get(
-                    "paperlocale", "0.8.19"),
+                    "paperlocale", "0.8.20"),
                 font_policy=context.font_policy, ocr_models=context.ocr_models,
                 engine_input_sha256=context.engine_input_sha256,
                 model_policy=context.model_policy,

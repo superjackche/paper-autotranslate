@@ -8,7 +8,7 @@ This repository vendors or depends on the following third-party open-source proj
 
 | Component | Path | Upstream | Version / Commit | License | Modifications |
 | --- | --- | --- | --- | --- | --- |
-| **PaperLocale** | `vendor/paperlocale/0.8.19/` | https://github.com/hazugi2004/paperlocale | `v0.8.19` (`6aa087ccb0`) | `AGPL-3.0-only` ([LICENSE](vendor/paperlocale/0.8.19/LICENSE)) | Offline font policy, Type1/PFA glyph geometry & encoding disambiguation, caption/heading & quantity validation fixes; documented in `vendor/paperlocale/0.8.19/V5-PATCHES.md`. |
+| **PaperLocale** | `vendor/paperlocale/0.8.20/` | https://github.com/hazugi2004/paperlocale | `v0.8.20` (`6aa087ccb0`) | `AGPL-3.0-only` ([LICENSE](vendor/paperlocale/0.8.20/LICENSE)) | Offline font policy, Type1/PFA glyph geometry & encoding disambiguation, caption/heading & quantity validation fixes; documented in `vendor/paperlocale/0.8.20/V5-PATCHES.md`. |
 | **Index-Translate Bridge** | `vendor/index-translate/` | https://github.com/bilibili/Index-Translate | `92d9ef5721` (`inference/llm/call_api.py`) | `Apache-2.0` ([LICENSE.Apache-2.0](vendor/index-translate/LICENSE.Apache-2.0)) | HTTP/2 pooling, shared admission, model fallback and OpenAI-compatible alias routing (`patches/index-translate-model-fallback.patch`). |
 | **OCR Gateway** | `vendor/ocr-gateway/6c8ab24c/` | Same author (`ocr-gateway`) | `6c8ab24c` | `AGPL-3.0-only` | Bundled asynchronous PaddleOCR gateway service. |
 

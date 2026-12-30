@@ -24,7 +24,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 COPY pyproject.toml uv.lock .python-version README.md ./
-COPY vendor/paperlocale/0.8.19 ./vendor/paperlocale/0.8.19
+COPY vendor/paperlocale/0.8.20 ./vendor/paperlocale/0.8.20
 RUN uv sync --locked --no-dev --extra engine-a --extra engine-b --no-install-project --no-editable
 
 COPY src ./src

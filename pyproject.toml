@@ -23,7 +23,7 @@ dependencies = [
 
 [project.optional-dependencies]
 engine-a = [
-  "paperlocale==0.8.19",
+  "paperlocale==0.8.20",
   "BabelDOC==0.8.1",
   "matplotlib==3.11.2",
 ]
@@ -39,7 +39,7 @@ package = true
 default-groups = ["dev"]
 
 [tool.uv.sources]
-paperlocale = { path = "vendor/paperlocale/0.8.19", editable = true }
+paperlocale = { path = "vendor/paperlocale/0.8.20", editable = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests/unit", "tests/integration"]
