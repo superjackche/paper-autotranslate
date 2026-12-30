@@ -155,6 +155,47 @@ def _split_wrapped_run_in_heading(native):
             {**native, 'lines': body_lines, 'bbox': list(body_bounds)}]
 
 
+def _split_inline_bold_run_in_heading(native):
+    """Split a LaTeX \\paragraph-style bold run-in heading from same-baseline prose."""
+    lines = native.get('lines', [])
+    if len(lines) < 2:
+        return [native]
+    first, second = lines[:2]
+    if tuple(first['dir']) != (1, 0) or tuple(second['dir']) != (1, 0):
+        return [native]
+    first_spans = [s for s in first['spans'] if any(c['c'].strip() for c in s['chars'])]
+    second_spans = [s for s in second['spans'] if any(c['c'].strip() for c in s['chars'])]
+    if not first_spans or not second_spans:
+        return [native]
+    if not all(_bold(s, paragraph=True) for s in first_spans):
+        return [native]
+    if _bold(second_spans[0], paragraph=True):
+        return [native]
+    title = ''.join(c['c'] for s in first_spans for c in s['chars']).strip()
+    if (not re.search(r'[A-Za-z]{2,}', title) or len(title) > 60
+            or re.match(r'^(?:Table|Tab\.|Fig(?:ure)?\.|Algorithm|Listing)\s+\d', title, re.I)):
+        return [native]
+    size = max(s['size'] for s in first_spans)
+    second_size = second_spans[0]['size']
+    if abs(size - second_size) > .15 * size:
+        return [native]
+    first_box = fitz.Rect(first['bbox'])
+    second_box = fitz.Rect(second['bbox'])
+    full_box = fitz.Rect(native['bbox'])
+    gap = second_box.x0 - first_box.x1
+    first_base = max(s['origin'][1] for s in first_spans)
+    second_base = second_spans[0]['origin'][1]
+    if (abs(first_base - second_base) > .25 * size
+            or not .65 * size <= gap <= 2.5 * size
+            or first_box.width > .55 * full_box.width):
+        return [native]
+    body_bounds = fitz.Rect(second['bbox'])
+    for line in lines[2:]:
+        body_bounds |= fitz.Rect(line['bbox'])
+    return [{**native, 'lines': [first], 'bbox': list(first_box)},
+            {**native, 'lines': lines[1:], 'bbox': list(body_bounds)}]
+
+
 def _superscript(span, line, *, paragraph=False):
     """段落模式用字号及基线复核上标flag，避免低位下标使整行正文被误标。
 
@@ -796,6 +837,20 @@ def _parts(block: dict, page_number: int, links: list, *, paragraph=False, greek
                        for c in run):
                     for char in run:
                         char['fixed'] = True
+        if paragraph:
+            # LaTeX Computer Modern often emits decimal points in prose numbers
+            # (e.g. 2.0, 28.4, 3.5 days) using CMMI10. A normal-size, normal-baseline
+            # '.' between two non-fixed digits is a decimal point, not a math variable.
+            for m in re.finditer(r'(?<=\d)\.(?=\d)', text):
+                idx = m.start()
+                dot, left_d, right_d = chars[idx], chars[idx - 1], chars[idx + 1]
+                if (dot['fixed'] and not dot['superscript']
+                        and not left_d['fixed'] and not right_d['fixed']
+                        and abs(dot['size'] - normal_size) < .1 * normal_size
+                        and abs(left_d['size'] - normal_size) < .1 * normal_size
+                        and abs(right_d['size'] - normal_size) < .1 * normal_size
+                        and abs(dot['origin'][1] - left_d['origin'][1]) < .15 * normal_size):
+                    dot['fixed'] = False
         quantities = [(q.start, q.end) for q in find_quantities(text)]
         quantities += [(a, b) for a, b, _ in standalone_units(text)]
         for start, end in quantities:
@@ -2005,8 +2060,20 @@ def _preserve_vector_fractions(source, blocks, *, include_label=False, glyph_str
                     else:
                         remaining_drawings.append(drawing)
                 drawings = remaining_drawings
+            def _small_fraction_candidate(block, part):
+                if part['fixed']:
+                    return True
+                if not glyph_structure:
+                    return False
+                body_size = median(p['size'] for p in block['parts'])
+                text = part['text'].strip()
+                return (part['size'] < .85 * body_size and 0 < len(text) <= 8
+                        and bool(re.fullmatch(r'[0-9A-Za-zα-ωΑ-Ω+−×·*/().,-]+', text))
+                        and not re.search(r'[a-z]{3,}', text))
+
             candidates = [(b, p) for b in blocks if b['page'] == number
-                          and b['kind'] in {'body', 'caption'} for p in b['parts'] if p['fixed']]
+                          and b['kind'] in {'body', 'caption'} for p in b['parts']
+                          if _small_fraction_candidate(b, p)]
             for drawing in drawings:
                 r = fitz.Rect(drawing['rect'])
                 if native_inline_math and _short_overbar(entries, drawing, scripted_functions=native_inline_math >= 6):
@@ -2029,8 +2096,9 @@ def _preserve_vector_fractions(source, blocks, *, include_label=False, glyph_str
                         # _parts 已把同一物理行的相连数学字形绑定为 run；
                         # 一旦确认就保留横线范围内的整个 run，包括低位尾下标，
                         # 不能按每个字符到横线的距离再次截断分子或分母。
+                        body_size = median(p['size'] for p in block['parts'])
                         if not any(abs(chars[i]['origin'][1]-r.y0) <
-                                   max(part['size'],chars[i]['rect'][3]-chars[i]['rect'][1])
+                                   max(body_size, part['size'], chars[i]['rect'][3]-chars[i]['rect'][1])
                                    for i in indices):
                             continue
                         start, end = min(indices), max(indices)+1
@@ -2061,7 +2129,8 @@ def _preserve_vector_fractions(source, blocks, *, include_label=False, glyph_str
                 below = [p for _, p in selected if any(
                     r.x0-1 <= c['origin'][0] <= r.x1 and 0 < c['origin'][1]-r.y0 < p['size']
                     for c in p['chars'] if c['text'].strip())]
-                if not above or not below or (not glyph_structure and len(selected) < 2):
+                if (not above or not below or (not glyph_structure and len(selected) < 2)
+                        or not any(p['fixed'] for p in above + below)):
                     continue
                 if glyph_structure:
                     def embedded_in_prose(part):
@@ -2122,7 +2191,7 @@ def _preserve_vector_fractions(source, blocks, *, include_label=False, glyph_str
                         previous['rect'] = list(box)
                         block['parts'].insert(index, label)
                         selected.insert(0, (block, label))
-                parts = [p for _, p in selected]
+                parts = [{**p, 'fixed': True} for _, p in selected]
                 bounds = fitz.Rect(parts[0]['rect'])
                 for part in parts[1:]:
                     bounds |= fitz.Rect(part['rect'])
@@ -2673,9 +2742,12 @@ def _preserve_vector_math(source, blocks, *, filled_fractions=False, scripted_ov
                         block_rect |= fitz.Rect(part['rect'])
                     block['rect'] = list(block_rect)
         value = _plain(' '.join(p['text'] for p in parts))
-        if len(drawings) == 1 and drawings[0]['type'] == 'f':
-            # 分隔符仅表示模型上下文中的微分商。落盘仍用两行原字形与源分数线。
-            bar = drawings[0]['rect']
+        frac_bars = [d['rect'] for d in drawings
+                     if any(e[2]['origin'][1] < d['rect'].y0 for e in selected)
+                     and any(e[2]['origin'][1] > d['rect'].y0 for e in selected)]
+        if frac_bars:
+            # 分隔符仅表示模型上下文中的分数。落盘仍用原字形与源分数线。
+            bar = max(frac_bars, key=lambda rect: rect.width)
             rows = [sorted((e for e in selected if (e[2]['origin'][1] < bar.y0) == above),
                            key=lambda e: e[2]['origin'][0]) for above in (True, False)]
             value = '/'.join(''.join(semantic(e[2]) for e in row) for row in rows)
@@ -2822,6 +2894,14 @@ def _preserve_vector_math(source, blocks, *, filled_fractions=False, scripted_ov
                     used.update(id(e[2]) for e in selected)
                     break
             for root in [e for e in entries if semantic(e[2]) == '√' and id(e[2]) not in used]:
+                if root[0]['kind'] == 'formula':
+                    f_entries = [e for e in entries if e[0] is root[0] and id(e[2]) not in used]
+                    f_box = fitz.Rect(root[0]['rect'])
+                    if any(f_box.x0 - 1 <= d['rect'][0] and d['rect'][2] <= f_box.x1 + 1
+                           and d['rect'][1] < root[2]['origin'][1]
+                           and any(e[2]['origin'][1] < d['rect'][1] for e in f_entries)
+                           for d in drawings):
+                        continue
                 size = root[1]['size']
                 bars = [d for d in drawings if abs(d['rect'][0]-root[3].x1) < .3*size
                         and abs(d['rect'][1]-root[3].y0) < .15*size]
@@ -2832,8 +2912,9 @@ def _preserve_vector_math(source, blocks, *, filled_fractions=False, scripted_ov
                            and bar.x0-.1*size <= e[3].x0 and e[3].x1 <= bar.x1+.1*size
                            and bar.y0 < e[3].y0 < bar.y0+1.2*size and e[3].y1 <= bar.y0+1.5*size]
                 value = ''.join(semantic(e[2]) for e in operand)
+                max_word_len = 8 if all(e[1]['fixed'] for e in operand) else 3
                 if (not operand or not re.fullmatch(r'[0-9α-ωΑ-ΩA-Za-z+−×·*/.()]+', value)
-                        or any(len(w) > 3 for w in re.findall(r'[A-Za-z]+', value))):
+                        or any(len(w) > max_word_len for w in re.findall(r'[A-Za-z]+', value))):
                     continue
                 selected = [root, *operand]
                 # 同基线且间距紧邻的等式前缀属于同一个根式，遇普通正文即结束。
@@ -2866,15 +2947,21 @@ def _preserve_vector_math(source, blocks, *, filled_fractions=False, scripted_ov
                 selected = [e for e in entries if e[0] is formula and id(e[2]) not in used]
                 if not selected:
                     continue
-                if not re.fullmatch(r'[0-9α-ωΑ-Ω+−×·*/().]+', ''.join(semantic(e[2]) for e in selected)):
+                formula_text = ''.join(semantic(e[2]) for e in selected)
+                if (not re.fullmatch(r'[0-9A-Za-zα-ωΑ-Ω√+−×·*/().]+', formula_text)
+                        or any(len(w) > 3 for w in re.findall(r'[A-Za-z]+', formula_text))):
                     continue
                 bounds = fitz.Rect(selected[0][3])
                 for entry in selected[1:]: bounds |= entry[3]
-                paths = [d for d in drawings if bounds.x0-1 <= d['rect'][0]
-                         and d['rect'][2] <= bounds.x1+1 and bounds.y0 < d['rect'][1] < bounds.y1]
-                if (not paths or not any(e[2]['origin'][1] < paths[0]['rect'][1] for e in selected)
-                        or not any(e[2]['origin'][1] > paths[0]['rect'][1] for e in selected)):
+                bar_box = bounds | fitz.Rect(formula['rect'])
+                paths = [d for d in drawings if bar_box.x0-1 <= d['rect'][0]
+                         and d['rect'][2] <= bar_box.x1+1 and bounds.y0 < d['rect'][1] < bounds.y1]
+                if not any(any(e[2]['origin'][1] < p['rect'][1] for e in selected)
+                           and any(e[2]['origin'][1] > p['rect'][1] for e in selected)
+                           for p in paths):
                     continue
+                for p in paths:
+                    bounds |= fitz.Rect(p['rect'])
                 # 要求紧邻完整正文词组，避免把旁边的公式标签当成正文。
                 if any(b['page'] == number and b['kind'] == 'body' and not p['fixed']
                        and re.search(r'[A-Za-z]+\s+[A-Za-z]+', p['text'])
@@ -2886,6 +2973,67 @@ def _preserve_vector_math(source, blocks, *, filled_fractions=False, scripted_ov
     blocks[:] = [b for b in blocks if b['parts']] + detached
     return protected
 
+
+
+def _reattach_trailing_formula_tails(blocks):
+    """Merge a short wrapped inline formula tail (e.g. 'PE_pos.') back into its preceding body paragraph."""
+    absorbed = set()
+    bodies = [b for b in blocks if b['kind'] == 'body' and b['parts']]
+    for formula in blocks:
+        if formula['kind'] != 'formula' or not formula['parts']:
+            continue
+        ftext = formula['text'].strip()
+        if not ftext or '=' in ftext or not re.search(r'[.,;]$', ftext):
+            continue
+        fr = fitz.Rect(formula['rect'])
+        for body in bodies:
+            if body['page'] != formula['page']:
+                continue
+            br = fitz.Rect(body['rect'])
+            size = median(p['size'] for p in body['parts'])
+            if (fr.width > .35 * br.width or fr.height > 2.0 * size
+                    or abs(fr.x0 - br.x0) > .5 * size
+                    or not -.3 * size <= fr.y0 - br.y1 <= .7 * size):
+                continue
+            if not re.search(r'\b(?:of|by|to|in|for|with|as|from|at|on|the|a|an)$', body['text'].strip(), re.I):
+                continue
+            math_parts, punct_parts = [], []
+            for p in formula['parts']:
+                t = p['text']
+                if p is formula['parts'][-1] and t.strip() in {'.', ',', ';'}:
+                    punct_parts.append({**p, 'fixed': False})
+                elif p is formula['parts'][-1] and len(t) > 1 and t[-1] in '.,;' and p.get('chars'):
+                    head_chars = p['chars'][:-1]
+                    tail_char = p['chars'][-1]
+                    head_box = fitz.Rect(head_chars[0]['rect'])
+                    for c in head_chars[1:]:
+                        head_box |= fitz.Rect(c['rect'])
+                    math_parts.append({**p, 'fixed': True, 'text': t[:-1], 'chars': head_chars, 'rect': list(head_box)})
+                    punct_parts.append({**p, 'fixed': False, 'text': t[-1], 'chars': [tail_char], 'rect': list(tail_char['rect'])})
+                else:
+                    math_parts.append({**p, 'fixed': True})
+            if math_parts:
+                m_box = fitz.Rect(math_parts[0]['rect'])
+                for mp in math_parts[1:]:
+                    m_box |= fitz.Rect(mp['rect'])
+                m_anchor = {
+                    **math_parts[0],
+                    'fixed': True,
+                    'math_island': True,
+                    'text': ''.join(mp['text'] for mp in math_parts),
+                    'rect': list(m_box),
+                    'chars': [c for mp in math_parts for c in mp['chars']],
+                    'baseline': math_parts[0]['baseline'],
+                    'size': max(mp['size'] for mp in math_parts),
+                }
+                body['parts'].append(m_anchor)
+            body['parts'].extend(punct_parts)
+            body['rect'] = list(br | fr)
+            body['text'] = _plain(' '.join(p['text'] for p in body['parts']))
+            absorbed.add(formula['id'])
+            break
+    if absorbed:
+        blocks[:] = [b for b in blocks if b['id'] not in absorbed]
 
 def _native_table_in_figure(page: fitz.Page, table, detections=None) -> bool:
     """图表覆盖大半原生表格框，且框顶正文条带全有正文证据时撤销重复表格。"""
@@ -3338,6 +3486,8 @@ def extract_layout(source: Path, detections: list[dict] | None = None, *, paragr
                 raw = [piece for native in raw for piece in _definition_rows(native)]
             if wrapped_run_in_headings:
                 raw = [piece for native in raw for piece in _split_wrapped_run_in_heading(native)]
+            if paragraph:
+                raw = [piece for native in raw for piece in _split_inline_bold_run_in_heading(native)]
             if paragraph and inline_fragments >= 4:
                 raw = _join_scripted_prose_blocks(raw, boxes)
             if number == 1 and ams_author_metadata and journal and journal['family'] == 'ams':
@@ -3715,6 +3865,7 @@ def extract_layout(source: Path, detections: list[dict] | None = None, *, paragr
                                                    scripted_overbars=native_inline_math >= 6))
         if native_inline_math >= 3:
             blocks = _join_math_line_fragments(blocks)
+        _reattach_trailing_formula_tails(blocks)
     if paragraph and formula_openers:
         _detach_formula_openers(blocks)
     # 期刊图注也会分成左右两栏；视觉模型有时只识别带 Fig. 标题的一栏。

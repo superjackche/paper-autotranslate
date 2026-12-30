@@ -290,7 +290,13 @@ class PaperLocaleAdapter:
                         domain=domain,
                     )
                     results = provider.translate(segments, TranslationContext(**forwarded_context))
+                    normalized_targets = []
                     for segment, result in zip(segments, results):
+                        src_text = str(getattr(segment, "text", "") or getattr(segment, "source", "") or "")
+                        tgt_text = str(getattr(result, "target", "") or "")
+                        if src_text.lstrip().startswith("• ") and tgt_text and not tgt_text.lstrip().startswith(("•", "●", "▪", "-", "·")):
+                            tgt_text = "• " + tgt_text.lstrip()
+                        normalized_targets.append(tgt_text)
                         provenance = dict(getattr(result, "provenance", None) or {})
                         provenance.setdefault("requested_model", "unrecorded")
                         provenance.setdefault("actual_model", None)
@@ -302,8 +308,8 @@ class PaperLocaleAdapter:
                     with self._lock:
                         write_json(work_dir / "model-events" / f"{uuid.uuid4().hex}.json",
                                    {"events": events})
-                    return [Translation(result.id, result.target, getattr(result, "provenance", None))
-                            for result in results]
+                    return [Translation(result.id, tgt, getattr(result, "provenance", None))
+                            for result, tgt in zip(results, normalized_targets)]
 
             return Adapter()
 

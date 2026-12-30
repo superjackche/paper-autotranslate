@@ -764,6 +764,47 @@ def _run_preserved(root, *, provider, domain, plan_path, font_file, min_font_siz
         font = fitz.Font(fontfile=str(font_file))
         font_aliases = {}
         font_evidence = {}
+    if paragraph:
+        # Tighten horizontal gap after translated bold run-in headings (e.g. LaTeX \paragraph)
+        # so shorter Chinese headings do not leave an English-width chasm before body text.
+        run_in_headings = []
+        for u in units:
+            u_frames = u.get('frames') or ()
+            if len(u_frames) == 1 and u_frames[0].get('bold'):
+                hf = u_frames[0]
+                hr = hf['rect']
+                if hr[2] - hr[0] < 220 and (hr[3] - hr[1]) < 2.2 * hf['size']:
+                    try:
+                        h_fitted = fit_selected(u, target_for(u), font, min_font_size, bold_font)
+                    except Exception:
+                        h_fitted = []
+                    if h_fitted:
+                        rx1 = max(
+                            max(
+                                p['rect'][2],
+                                p['origin'][0] + (bold_font or font).text_length(str(p.get('text', '')), fontsize=p.get('size', hf['size']))
+                                if 'origin' in p and 'text' in p else p['rect'][2],
+                            )
+                            for p in h_fitted if 'rect' in p
+                        )
+                        run_in_headings.append((hf['page'], hr, rx1))
+        for u in units:
+            u_frames = u.get('frames') or ()
+            if not u_frames or u_frames[0].get('bold'):
+                continue
+            bf = u_frames[0]
+            if bf.get('indent', 0) <= 2.0 * bf['size']:
+                continue
+            br = bf['rect']
+            for h_page, hr, rx1 in run_in_headings:
+                if (h_page == bf['page']
+                        and abs(hr[0] - br[0]) < 1.5
+                        and abs(hr[1] - br[1]) < .6 * bf['size']
+                        and hr[2] < br[0] + bf['indent'] <= hr[2] + 2.8 * bf['size']):
+                    tight = max(0.0, rx1 - br[0] + 1.0 * bf['size'])
+                    if tight < bf['indent']:
+                        bf['indent'] = tight
+                    break
     placements = [placement for unit in units
                   for placement in fit_selected(unit, target_for(unit), font, min_font_size, bold_font)]
     policy_subsets = {}

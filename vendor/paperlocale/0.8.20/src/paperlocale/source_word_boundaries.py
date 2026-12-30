@@ -71,11 +71,18 @@ def has_word_gap(previous_line, next_line, *, after_exponent=False):
         return any(s['chars'] and abs(s['size'] - right['size']) <= .1 * size
                    and abs(s['chars'][-1]['origin'][1] - after['origin'][1]) <= .1 * size
                    for s in reversed(previous_line['spans']))
+    left_text = ''.join(c['c'] for c in left['chars'])
+    if (right['size'] < .85 * left['size']
+            and not (left['flags'] & 2)
+            and re.search(r'(?:^|\s)[a-z]{2,}$', left_text)):
+        # A >= 0.5 em horizontal gap after a normal-size lowercase prose word
+        # cannot be an attached superscript/subscript (e.g. prose before an
+        # inline fraction numerator like "of 1/sqrt(d_k)" or "by 1/sqrt(d_k)").
+        return True
     if (abs(left['size'] - right['size']) > .1 * size
             or abs(before['origin'][1] - after['origin'][1]) > .1 * size):
         return False
     # 只据左右相邻的词判断。早先同一行的英文不能把后面的纯变量或单位拆开。
-    left_text = ''.join(c['c'] for c in left['chars'])
     left_word = re.search(r'[^\s]*$', left_text)[0]
     right_word = re.match(r'\S*', right_text)[0]
     return bool(re.search(r'[a-z]{2}', left_word) or re.search(r'[a-z]{2}', right_word))
