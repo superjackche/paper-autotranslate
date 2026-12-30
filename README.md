@@ -43,6 +43,19 @@ Paper AutoTranslate defaults to and strongly recommends **[bilibili/Index-Transl
 
 ---
 
+## Real-World Showcase (*Attention Is All You Need*, `arXiv:1706.03762`)
+
+Unedited end-to-end output from `PaperLocale 0.8.20` + `Index-Translate-35B-A3B` (`temperature=0.0`) + batch semantic review (`PAPER_AUTO_SEMANTIC_REVIEW=true`), passing all deterministic QA gates (`99/99` segments, `qa_status: passed`). By design, PaperLocale preserves vector figures, numeric data tables, footnotes, and references verbatim in English to guarantee zero scientific distortion.
+
+### Page 3 — Architecture Diagram & Inline Math
+![Page 3 comparison](docs/assets/attention-p3-architecture.png)
+
+### Page 4 — Inline Vector Fractions ($\frac{1}{\sqrt{d_k}}$) & Display Equations
+![Page 4 comparison](docs/assets/attention-p4-formulas.png)
+
+### Page 6 — Preserved Complexity Table & Positional Encoding
+![Page 6 comparison](docs/assets/attention-p6-table1.png)
+
 ## Architecture
 
 ```mermaid

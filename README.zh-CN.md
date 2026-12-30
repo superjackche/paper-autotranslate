@@ -143,3 +143,16 @@ uv run --frozen --extra engine-a pytest -q
 本项目以 **GNU Affero General Public License v3.0 only (`AGPL-3.0-only`)** 协议开源。详见 [LICENSE](LICENSE)、[THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) 及 `vendor/paperlocale/0.8.20/V5-PATCHES.md`。
 
 特别鸣谢 [bilibili/Index-Translate](https://github.com/bilibili/Index-Translate)、[BabelDOC](https://github.com/funstory-ai/BabelDOC) 与 [PaperLocale](https://github.com/hazugi2004/paperlocale)。
+
+## 真实端到端效果展示（*Attention Is All You Need*，`arXiv:1706.03762`）
+
+以下截图均为 `PaperLocale 0.8.20` + `Index-Translate-35B-A3B`（`temperature=0.0`）+ 批量语义终审（`PAPER_AUTO_SEMANTIC_REVIEW=true`）真实出片（全篇 15 页 / 99 段，`qa_status: passed`），未经任何人工 PS 或改字。遵循 PaperLocale 保守科学保真策略，矢量插图、数值表格、页脚脚注与参考文献默认保留英文原文以避免公式/数据失真。
+
+### 第 3 页 — Transformer 架构图与行内公式
+![第 3 页中英对照](docs/assets/attention-p3-architecture.png)
+
+### 第 4 页 — 行内矢量分式（$\frac{1}{\sqrt{d_k}}$）与显示公式
+![第 4 页中英对照](docs/assets/attention-p4-formulas.png)
+
+### 第 6 页 — 复杂度表保留与正弦位置编码
+![第 6 页中英对照](docs/assets/attention-p6-table1.png)
