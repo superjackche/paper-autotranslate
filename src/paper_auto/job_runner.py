@@ -900,9 +900,10 @@ class JobRuntime:
     def _default_reviewer(runtime: "JobRuntime"):
         from .providers.stepfun import StepFunReviewer
 
-        base_url = os.environ.get("PAPER_AUTO_STEPFUN_BASE_URL", "")
-        key_file = os.environ.get("PAPER_AUTO_STEPFUN_KEY_FILE")
-        if not base_url or not key_file:
+        base_url = os.environ.get("PAPER_AUTO_STEPFUN_BASE_URL", "").strip()
+        key_file = os.environ.get("PAPER_AUTO_STEPFUN_KEY_FILE", "").strip()
+        api_key = os.environ.get("PAPER_AUTO_STEPFUN_API_KEY", "").strip()
+        if not base_url or (not key_file and not api_key):
             return None
         options = {}
         model = os.environ.get("PAPER_AUTO_STEPFUN_MODEL", "").strip()
@@ -916,14 +917,24 @@ class JobRuntime:
             options["extra_body"] = json.loads(extra_raw)
         fallback_base_url = os.environ.get("PAPER_AUTO_STEPFUN_FALLBACK_BASE_URL", "").strip()
         fallback_key_file = os.environ.get("PAPER_AUTO_STEPFUN_FALLBACK_KEY_FILE", "").strip()
-        if fallback_base_url or fallback_key_file:
-            if not fallback_base_url or not fallback_key_file:
+        fallback_api_key = os.environ.get("PAPER_AUTO_STEPFUN_FALLBACK_API_KEY", "").strip()
+        if fallback_base_url or fallback_key_file or fallback_api_key:
+            if not fallback_base_url or (not fallback_key_file and not fallback_api_key):
                 raise ValueError(
                     "both PAPER_AUTO_STEPFUN_FALLBACK_BASE_URL and "
-                    "PAPER_AUTO_STEPFUN_FALLBACK_KEY_FILE are required"
+                    "PAPER_AUTO_STEPFUN_FALLBACK_KEY_FILE (or PAPER_AUTO_STEPFUN_FALLBACK_API_KEY) are required"
                 )
             options["fallback_base_url"] = fallback_base_url
-            options["fallback_key_file"] = fallback_key_file
+            if key_file:
+                if fallback_key_file:
+                    options["fallback_key_file"] = fallback_key_file
+                else:
+                    options["fallback_api_key"] = fallback_api_key
+            else:
+                options["fallback_api_key"] = (
+                    Path(fallback_key_file).read_text(encoding="utf-8").strip()
+                    if fallback_key_file else fallback_api_key
+                )
             fallback_model = os.environ.get("PAPER_AUTO_STEPFUN_FALLBACK_MODEL", "").strip()
             if fallback_model:
                 options["fallback_model"] = fallback_model
@@ -937,7 +948,9 @@ class JobRuntime:
             ).strip()
             if fallback_extra_raw:
                 options["fallback_extra_body"] = json.loads(fallback_extra_raw)
-        return StepFunReviewer.from_files(base_url, Path(key_file), **options)
+        if key_file:
+            return StepFunReviewer.from_files(base_url, Path(key_file), **options)
+        return StepFunReviewer(base_url, api_key, **options)
 
     def _engine(self, name: str, context: EngineContext, source: Path):
         from .providers.index import PolicyError, Translation
